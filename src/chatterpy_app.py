@@ -99,9 +99,9 @@ def handle_command(command: str) -> None:
             marker = "*" if session_info["id"] == current_id else " "
             print(f"  {i}. {marker} {session_info['name']} ({session_info['id']})")
         try:
-            choice: str = input("\nEnter session number to delete (or press Enter to cancel): ").strip()
+            choice = input("\nEnter session number to delete (or press Enter to cancel): ").strip()
             if choice:
-                idx: int = int(choice) - 1
+                idx = int(choice) - 1
                 if 0 <= idx < len(sessions):
                     session_id = sessions[idx]["id"]
                     session_name = sessions[idx]["name"]
