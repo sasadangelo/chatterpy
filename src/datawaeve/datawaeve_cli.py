@@ -3,20 +3,12 @@
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
 import os
-import re
-from typing import Any
-from urllib.parse import ParseResult, urlparse
 
-from core import LoggerManager, chatterpy_config
-from databases.qdrant_db import QdrantDatabase
+from core import LoggerManager
 from datasources.data_source import Source
 from datasources.pdf_source import PDFSource
-from datasources.wikipedia_source import WikipediaSource
-from embeddings import EmbeddingProtocol, EmbeddingProtocolFactory
-from langchain_text_splitters import TokenTextSplitter
-
-DEFAULT_CHUNK_SIZE = 100
-DEFAULT_CHUNK_OVERLAP = 0
+from datasources.wikipedia_source import WikipediaSource, is_valid_wikipedia_url
+from datawaeve.ingestion_service import IngestionService
 
 
 # DataWaeve CLI class
@@ -25,17 +17,16 @@ class DataWeaveCLI:
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
         self.sources: list[Source] = []
 
-    def process_sources(self) -> None:
-        for source in self.sources:
-            source.load_data()
-            text: str = source.get_text()
-            chunk_size: int = chatterpy_config.rag.document_chunk_size
-            chunk_overlap: int = chatterpy_config.rag.document_chunk_overlap
-            text_splitter: TokenTextSplitter = TokenTextSplitter(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
-            chunks: list[str] = text_splitter.split_text(text)
-            embedding_protocol: EmbeddingProtocol = EmbeddingProtocolFactory.get_embedding_protocol()
-            self.db = QdrantDatabase(embeddings=embedding_protocol.embeddings)
-            self.db.store(chunks)
+    def process_sources(self, collection_name: str | None = None) -> None:
+        """
+        Chunk and store all loaded sources into the given Qdrant collection.
+
+        Args:
+            collection_name: The target session's knowledge space collection.
+                            If not provided, falls back to the default collection from config.
+        """
+        total_chunks: int = IngestionService().ingest(sources=self.sources, collection_name=collection_name)
+        print(f"Stored {total_chunks} chunks.")
 
     def load_pdf_sources(self, pdf_paths) -> None:
         for pdf_path in pdf_paths:
@@ -50,26 +41,9 @@ class DataWeaveCLI:
             else:
                 print(f"Invalid path or unsupported format: {pdf_path}")
 
-    def __is_valid_wikipedia_url(self, url) -> bool:
-        # Check if the string is a valid URL
-        try:
-            parsed_url: Any | ParseResult = urlparse(url)
-            if not all([parsed_url.scheme, parsed_url.netloc]):
-                return False
-        except ValueError:
-            return False
-
-        # Define the Wikipedia URL pattern
-        wikipedia_pattern = r"^(https?://)?(www\.)?(wikipedia\.org|[\w\-]+\.wikipedia\.org)/wiki/.+$"
-
-        # Use regex to check if the URL matches the Wikipedia pattern
-        if re.match(wikipedia_pattern, url):
-            return True
-        return False
-
     def load_wikipedia_sources(self, wikipedia_urls) -> None:
         for wikipedia_url in wikipedia_urls:
-            if self.__is_valid_wikipedia_url(url=wikipedia_url):
+            if is_valid_wikipedia_url(url=wikipedia_url):
                 self.sources.append(WikipediaSource(source=wikipedia_url))
             else:
                 print(f"Invalid Wikipedia URL: {wikipedia_url}")

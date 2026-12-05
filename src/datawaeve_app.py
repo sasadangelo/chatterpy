@@ -6,9 +6,11 @@ import argparse
 import sys
 from argparse import ArgumentParser, Namespace
 
+from dotenv import load_dotenv
+
 from core import LoggerManager, chatterpy_config, setup_logging
 from datawaeve.datawaeve_cli import DataWeaveCLI
-from dotenv import load_dotenv
+from rag.knowledge_space import KnowledgeSpace
 
 # Load environment variables
 load_dotenv()
@@ -42,6 +44,16 @@ def main() -> None:
     parser.add_argument(
         "--wikipedia", type=str, action="append", required=False, help="Specify the URL of a Wikipedia page."
     )
+    parser.add_argument(
+        "--session",
+        type=str,
+        required=True,
+        help=(
+            "ID of the chat session that owns the knowledge space to ingest into. "
+            "Get it from the running chatbot: '/list' in the CLI, or the sidebar in the GUI. "
+            "Required so documents are never accidentally written to a shared collection."
+        ),
+    )
 
     args: Namespace = parser.parse_args()
 
@@ -50,18 +62,37 @@ def main() -> None:
         parser.print_help()
         return
 
+    # Derive the session's knowledge space collection (1 session = 1 collection)
+    collection_name: str = KnowledgeSpace(knowledge_space_id=args.session).vector_collection_name
+    print(f"Target session: {args.session}")
+    print(f"Target collection: {collection_name}")
+
     # Load data from all the supported data sources
     try:
         datawaeve_cli: DataWeaveCLI = DataWeaveCLI()
         datawaeve_cli.load_pdf_sources(pdf_paths=args.pdf) if args.pdf else []
         datawaeve_cli.load_wikipedia_sources(wikipedia_urls=args.wikipedia) if args.wikipedia else []
-        datawaeve_cli.process_sources()
+        datawaeve_cli.process_sources(collection_name=collection_name)
     except ConnectionError as e:
-        logger.error(f"Connection error: {e}")
-        sys.exit(1)
+        _fail(f"Connection error: {e}")
+    except RuntimeError as e:
+        if "already accessed by another instance" in str(e):
+            _fail(
+                "Qdrant local storage is already in use by another running process "
+                "(e.g. chatterpy_app.py or chatterpy_gui.py). Stop it first, then retry this command - "
+                "local Qdrant only allows one process to access its storage folder at a time."
+            )
+        else:
+            _fail(f"An unexpected error occurred: {e}")
     except Exception as e:
-        logger.error(f"An unexpected error occurred: {e}")
-        sys.exit(1)
+        _fail(f"An unexpected error occurred: {e}")
+
+
+def _fail(message: str) -> None:
+    """Log an error and make sure it is also visible on the console before exiting."""
+    logger.error(message)
+    print(f"✗ {message}", file=sys.stderr)
+    sys.exit(1)
 
 
 if __name__ == "__main__":

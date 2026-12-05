@@ -4,12 +4,14 @@
 # -----------------------------------------------------------------------------
 import os
 from collections.abc import Iterable
+from typing import ClassVar
 
-from core import DistanceFunction, LoggerManager, chatterpy_config
-from databases.db import Database
 from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 from qdrant_client.http.models import Distance, VectorParams
+
+from core import DistanceFunction, LoggerManager, chatterpy_config
+from databases.db import Database
 
 DEFAULT_QDRANT_PATH = "~/.qdrant"
 DEFAULT_QDRANT_COLLECTION = "mycollection"
@@ -17,10 +19,26 @@ DEFAULT_RAG_TOP_K_CHUNKS = 10
 
 
 class QdrantDatabase(Database):
-    def __init__(self, embeddings) -> None:
+    # Qdrant's local/embedded mode only allows a single QdrantClient to hold the lock
+    # on a storage path at a time - even across two clients in the same process. Since
+    # each session/knowledge space gets its own QdrantDatabase (different collection,
+    # same storage path), all instances share one QdrantClient per path, ref-counted so
+    # it's only closed once nothing needs it anymore.
+    _clients: ClassVar[dict[str, QdrantClient]] = {}
+    _client_refs: ClassVar[dict[str, int]] = {}
+
+    def __init__(self, embeddings, collection_name: str | None = None) -> None:
+        """
+        Initialize QdrantDatabase with support for multiple collections.
+
+        Args:
+            embeddings: The embedding model to use
+            collection_name: Optional collection name. If not provided, uses default from config
+        """
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
         self._qdrant_path = os.path.expanduser(chatterpy_config.rag.qdrant_path)
-        self._qdrant_collection = chatterpy_config.rag.qdrant_collection
+        self._qdrant_collection = collection_name if collection_name else chatterpy_config.rag.qdrant_collection
+        self._closed = False
 
         # Verify if the path exists
         if not os.path.exists(path=self._qdrant_path):
@@ -34,9 +52,27 @@ class QdrantDatabase(Database):
             # If the path exists and it is a directory
             self._logger.info(f"Qdrant directory already exists: {self._qdrant_path}")
 
-        self._qdrant_client: QdrantClient | None = QdrantClient(path=self._qdrant_path)
+        self._qdrant_client: QdrantClient = self._acquire_client(self._qdrant_path)
         self._embeddings = embeddings
+
         # Check if the collection already exists in the QDrant path
+        self._ensure_collection_exists()
+
+        self._qdrant_vectore_store = QdrantVectorStore(
+            client=self._qdrant_client, collection_name=self._qdrant_collection, embedding=embeddings
+        )
+
+    @classmethod
+    def _acquire_client(cls, path: str) -> QdrantClient:
+        """Get the shared QdrantClient for a storage path, creating and ref-counting it as needed."""
+        if path not in cls._clients:
+            cls._clients[path] = QdrantClient(path=path)
+            cls._client_refs[path] = 0
+        cls._client_refs[path] += 1
+        return cls._clients[path]
+
+    def _ensure_collection_exists(self) -> None:
+        """Ensure the collection exists, create it if it doesn't."""
         try:
             self._qdrant_client.get_collection(collection_name=self._qdrant_collection)
             self._logger.info(f"Qdrant collection {self._qdrant_collection} already exists.")
@@ -49,9 +85,6 @@ class QdrantDatabase(Database):
                 vectors_config=VectorParams(size=embedding_vector_size, distance=Distance(embedding_distance_function)),
             )
             self._logger.info(f"Collection {self._qdrant_collection} created.")
-        self._qdrant_vectore_store = QdrantVectorStore(
-            client=self._qdrant_client, collection_name=self._qdrant_collection, embedding=embeddings
-        )
 
     def store(self, chunks: Iterable[str]) -> None:
         if chunks:
@@ -77,14 +110,23 @@ class QdrantDatabase(Database):
         return context
 
     def close(self) -> None:
-        """Close the Qdrant client connection gracefully."""
-        if self._qdrant_client:
-            try:
-                self._qdrant_client.close()
-                self._qdrant_client = None
-            except Exception:
-                self._logger.exception("Error during Qdrant client cleanup")
-                pass
+        """Release this instance's reference to the shared Qdrant client, closing it once unused."""
+        if self._closed:
+            return
+        self._closed = True
+
+        path = self._qdrant_path
+        QdrantDatabase._client_refs[path] = QdrantDatabase._client_refs.get(path, 1) - 1
+        if QdrantDatabase._client_refs[path] > 0:
+            return
+
+        try:
+            self._qdrant_client.close()
+        except Exception:
+            self._logger.exception("Error during Qdrant client cleanup")
+        finally:
+            QdrantDatabase._clients.pop(path, None)
+            QdrantDatabase._client_refs.pop(path, None)
 
     def __del__(self) -> None:
         """

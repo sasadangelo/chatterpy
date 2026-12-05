@@ -2,11 +2,17 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
+import os
+import tempfile
 from collections.abc import Iterator
+
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage, SystemMessage
 
 from chatbot.session_manager import SessionManager
 from core import LoggerManager, chatterpy_config
-from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage, SystemMessage
+from datasources.pdf_source import PDFSource
+from datasources.wikipedia_source import WikipediaSource, is_valid_wikipedia_url
+from datawaeve.ingestion_service import IngestionService
 from protocols import LLMProtocol, LLMProtocolFactory
 from rag import RAG
 
@@ -16,12 +22,43 @@ class ChatBOT:
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
         # Initialize the model provider according to the configuration file config.yml.
         self._protocol: LLMProtocol = LLMProtocolFactory.get_protocol()
-        self.rag = RAG()
         # Generate text using the model
         system_message: str = chatterpy_config.system_message
         self._logger.info(f"System Message: {system_message}")
         # Create a session manager to handle multiple sessions
         self._session_manager: SessionManager = SessionManager(system_message=system_message)
+        # Cache RAG instances per knowledge space
+        self._rag_instances: dict[str, RAG] = {}
+
+    def _get_rag_for_session(self) -> RAG | None:
+        """
+        Get or create a RAG instance for the current session's knowledge space.
+
+        Returns:
+            RAG instance for the current session or None if RAG is disabled
+        """
+        if not chatterpy_config.rag.enabled:
+            return None
+
+        current_session = self._session_manager.get_current_session()
+        if not current_session or not current_session.knowledge_space_id:
+            return None
+
+        knowledge_space_id: str = current_session.knowledge_space_id
+
+        # Return cached RAG instance if available
+        if knowledge_space_id in self._rag_instances:
+            return self._rag_instances[knowledge_space_id]
+
+        # Create new RAG instance for this knowledge space
+        knowledge_space = self._session_manager.get_knowledge_space(knowledge_space_id)
+        if knowledge_space:
+            rag: RAG = RAG(knowledge_space=knowledge_space)
+            self._rag_instances[knowledge_space_id] = rag
+            self._logger.info(f"Created RAG instance for knowledge space: {knowledge_space_id}")
+            return rag
+
+        return None
 
     # Once the user insert the question, this method is called to generate the answer.
     def get_answer(self, question: str) -> Iterator[AIMessageChunk]:
@@ -48,8 +85,11 @@ class ChatBOT:
         if current_session is None:
             raise RuntimeError("No active session available")
 
+        # Get RAG instance for current session
+        rag = self._get_rag_for_session()
+
         # Retrieve context from RAG if enabled
-        context: list[str] | None = self.rag.get_context(user_message=question) if self.rag.is_enabled() else None
+        context: list[str] | None = rag.get_context(user_message=question) if rag and rag.is_enabled() else None
 
         # Add RAG context as SystemMessage if available
         if context:
@@ -61,6 +101,7 @@ class ChatBOT:
             )
             current_session.conversation.add_message(message=SystemMessage(content=context_message))
 
+        current_session.update_name_from_user_message(message=question)
         # Add the user's question as HumanMessage (clean, without context)
         current_session.conversation.add_message(message=HumanMessage(content=question))
         # Get the messages to send to the LLM (processed by memory strategy)
@@ -164,12 +205,12 @@ class ChatBOT:
         """
         return self._session_manager.switch_session(session_id)
 
-    def list_sessions(self) -> list[str]:
+    def list_sessions(self) -> list[dict[str, str]]:
         """
-        Get a list of all session IDs.
+        Get a list of all sessions with ID and name.
 
         Returns:
-            A list of session IDs
+            A list of session metadata dictionaries
         """
         return self._session_manager.list_sessions()
 
@@ -181,3 +222,62 @@ class ChatBOT:
             The count of sessions
         """
         return self._session_manager.get_session_count()
+
+    def ingest_pdf(self, filename: str, content: bytes) -> tuple[bool, str]:
+        """
+        Ingest a PDF file into the current session's knowledge space.
+
+        Documents are additive: multiple PDFs can be ingested into the same
+        session over time, they all accumulate in that session's collection.
+
+        Args:
+            filename: The original PDF file name (used for the temp file and messages)
+            content: The raw bytes of the uploaded PDF
+
+        Returns:
+            A tuple (success, message) describing the outcome
+        """
+        rag = self._get_rag_for_session()
+        if rag is None or not rag.is_enabled() or rag.db is None:
+            return False, "RAG is not enabled for this session."
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = os.path.join(tmp_dir, filename)
+            with open(tmp_path, "wb") as f:
+                f.write(content)
+            chunks: list[str] = IngestionService().chunk_source(PDFSource(path=tmp_path))
+
+        if not chunks:
+            return False, f"No content could be extracted from '{filename}'."
+
+        rag.db.store(chunks)
+        self._logger.info(f"Ingested {len(chunks)} chunks from '{filename}' into knowledge space")
+        return True, f"Ingested {len(chunks)} chunks from '{filename}' into this session."
+
+    def ingest_wikipedia(self, url: str) -> tuple[bool, str]:
+        """
+        Ingest a Wikipedia page into the current session's knowledge space.
+
+        Documents are additive: multiple Wikipedia pages can be ingested into the
+        same session over time, they all accumulate in that session's collection.
+
+        Args:
+            url: The URL of the Wikipedia page to ingest
+
+        Returns:
+            A tuple (success, message) describing the outcome
+        """
+        if not is_valid_wikipedia_url(url=url):
+            return False, f"Invalid Wikipedia URL: {url}"
+
+        rag = self._get_rag_for_session()
+        if rag is None or not rag.is_enabled() or rag.db is None:
+            return False, "RAG is not enabled for this session."
+
+        chunks: list[str] = IngestionService().chunk_source(WikipediaSource(source=url))
+        if not chunks:
+            return False, f"No content could be extracted from: {url}"
+
+        rag.db.store(chunks)
+        self._logger.info(f"Ingested {len(chunks)} chunks from '{url}' into knowledge space")
+        return True, f"Ingested {len(chunks)} chunks from Wikipedia into this session."

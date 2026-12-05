@@ -2,17 +2,21 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
+import uuid
+
 from chatbot.session import Session
-from core import LoggerManager
+from core import LoggerManager, chatterpy_config
+from rag.knowledge_space import KnowledgeSpace
 
 
 class SessionManager:
     """
-    Manages multiple chat sessions.
+    Manages multiple chat sessions and their associated knowledge spaces.
 
     This class provides functionality to create, retrieve, delete, and switch
     between multiple chat sessions. Each session maintains its own conversation
-    history and unique identifier.
+    history, unique identifier, and can be associated with a knowledge space
+    for RAG functionality.
     """
 
     def __init__(self, system_message: str) -> None:
@@ -26,30 +30,64 @@ class SessionManager:
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
         self._system_message: str = system_message
         self._sessions: dict[str, Session] = {}
+        self._knowledge_spaces: dict[str, KnowledgeSpace] = {}
         self._current_session_id: str | None = None
 
         # Create the first default session
         self.create_session()
         self._logger.info("SessionManager initialized")
 
-    def create_session(self, session_id: str | None = None) -> Session:
+    def create_session(
+        self,
+        session_id: str | None = None,
+        session_name: str | None = None,
+    ) -> Session:
         """
-        Create a new session.
+        Create a new session with an associated knowledge space.
+
+        A session owns exactly one knowledge space: the knowledge space ID is always
+        the session ID, so the Qdrant collection for a session (`ks_{session_id}`) can
+        be derived deterministically by any process, without shared runtime state.
 
         Args:
             session_id: Optional session ID. If not provided, a new UUID will be generated
+            session_name: Optional session name
 
         Returns:
             The newly created Session object
         """
-        session = Session(system_message=self._system_message, session_id=session_id)
+        session_id = session_id if session_id else str(uuid.uuid4())
+
+        # Get embedding configuration from config
+        embedding_provider = chatterpy_config.rag.embedding_protocol
+        embedding_model = chatterpy_config.rag.embedding_model
+
+        # The knowledge space shares the session's ID: 1 session = 1 knowledge space
+        knowledge_space = KnowledgeSpace(
+            knowledge_space_id=session_id,
+            embedding_provider=embedding_provider,
+            embedding_model=embedding_model,
+        )
+        self._knowledge_spaces[knowledge_space.id] = knowledge_space
+        self._logger.info(f"Knowledge space created: {knowledge_space.id}")
+
+        # Create session with knowledge space
+        session = Session(
+            system_message=self._system_message,
+            session_id=session_id,
+            session_name=session_name,
+            knowledge_space_id=knowledge_space.id,
+        )
         self._sessions[session.session_id] = session
 
         # Set as current session if it's the first one or no current session exists
         if self._current_session_id is None:
             self._current_session_id = session.session_id
 
-        self._logger.info(f"Session created: {session.session_id}")
+        self._logger.info(
+            f"Session created: {session.session_id} ({session.session_name}) "
+            f"with knowledge space: {knowledge_space.id}"
+        )
         return session
 
     def get_session(self, session_id: str) -> Session | None:
@@ -133,14 +171,20 @@ class SessionManager:
         self._logger.info(f"Session deleted: {session_id}")
         return True
 
-    def list_sessions(self) -> list[str]:
+    def list_sessions(self) -> list[dict[str, str]]:
         """
-        Get a list of all session IDs.
+        Get a list of all sessions with ID and name.
 
         Returns:
-            A list of session IDs
+            A list of session metadata dictionaries
         """
-        return list(self._sessions.keys())
+        return [
+            {
+                "id": session.session_id,
+                "name": session.session_name,
+            }
+            for session in self._sessions.values()
+        ]
 
     def get_session_count(self) -> int:
         """
@@ -150,3 +194,27 @@ class SessionManager:
             The count of sessions
         """
         return len(self._sessions)
+
+    def get_knowledge_space(self, knowledge_space_id: str) -> KnowledgeSpace | None:
+        """
+        Retrieve a knowledge space by its ID.
+
+        Args:
+            knowledge_space_id: The unique knowledge space identifier
+
+        Returns:
+            The KnowledgeSpace object if found, None otherwise
+        """
+        return self._knowledge_spaces.get(knowledge_space_id)
+
+    def get_current_knowledge_space(self) -> KnowledgeSpace | None:
+        """
+        Get the knowledge space associated with the current session.
+
+        Returns:
+            The KnowledgeSpace object if exists, None otherwise
+        """
+        current_session = self.get_current_session()
+        if current_session and current_session.knowledge_space_id:
+            return self._knowledge_spaces.get(current_session.knowledge_space_id)
+        return None
