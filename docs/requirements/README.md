@@ -1,0 +1,76 @@
+# Requirements — Chatterpy
+
+_Last updated: 2026-12-05_
+
+## Overview
+
+Chatterpy is a local chatbot with Retrieval-Augmented Generation (RAG). It lets a single person talk to a large
+language model through a command-line or web interface, keep several separate conversations (sessions), and ground
+the answers of each session on its own set of documents (PDF files and Wikipedia pages). The model, its provider
+(Ollama, OpenAI-compatible servers, IBM WatsonX) and the chatbot's behaviour are chosen in a configuration file,
+without changing the code.
+
+This document describes what Chatterpy 0.2.0 does today. It was written from the existing code; the planned
+evolution is in the [roadmap](../ROADMAP.md).
+
+## Contents
+
+| Document                      | What it contains                                                   |
+| ----------------------------- | ------------------------------------------------------------------ |
+| [Actors](actors.md)           | Who and what interacts with Chatterpy                              |
+| [Job stories](job-stories.md) | What each actor needs to do, with acceptance criteria (JS-001–022) |
+| [Constraints](constraints.md) | Business constraints, non-functional requirements, out of scope    |
+
+## Summary
+
+| Item                 | Count                           |
+| -------------------- | ------------------------------- |
+| Actors               | 6 (2 human, 4 external systems) |
+| Job stories          | 22 (12 User, 10 Operator)       |
+| Acceptance criteria  | 67                              |
+| Business constraints | 9                               |
+| Known limitations    | 11                              |
+
+## Known Limitations
+
+Behaviours found in the code that differ from what the job stories describe, or that limit them. Each one is a
+candidate for a fix or a roadmap item.
+
+1. **RAG context accumulates in the history.** On every question with retrieved context, the context is stored in
+   the conversation as an extra system message. With the buffer strategy, all past contexts are sent to the model
+   again on every turn, so the prompt grows quickly (JS-002, JS-011).
+2. **DataWaeve only works before the first question.** The local vector store accepts one process at a time. The
+   chatbot takes it as soon as a session retrieves or ingests documents, and keeps it until it exits. Session IDs
+   are lost when the chatbot exits, so ingesting with DataWaeve into a session of a running chatbot only works
+   before that chatbot has used RAG (JS-018).
+3. **DataWaeve does not check the session ID.** Any value of `--session` is accepted and creates a new, unreachable
+   knowledge space if it does not match a live session (JS-018).
+4. **Deleted sessions leave their documents on disk.** Deleting a session does not remove its knowledge space from
+   the vector store, and nothing can reach it afterwards (JS-008).
+5. **Re-ingesting duplicates content.** Ingesting the same document twice stores its chunks twice, which skews
+   retrieval (JS-009, JS-010, JS-018).
+6. **No list of a session's documents.** The user cannot see or remove what has been ingested into a session.
+7. **Default session name is in Italian.** New sessions are called "Nuova chat" while the rest of the interface is in
+   English (JS-005).
+8. **The GUI deletes without confirmation.** The CLI asks for confirmation before deleting a session; the GUI does
+   not (JS-008).
+9. **Provider errors stop the CLI.** If the model provider is unreachable or fails during an answer, the CLI exits
+   with a stack trace, and the question stays in the history without an answer (JS-001).
+10. **The CLI does not release the vector store on exit.** The cleanup code on exit refers to an attribute that no
+    longer exists, so it never runs; the operating system releases the lock when the process ends.
+11. **The summary memory calls the model on every turn.** Once the history has more than four messages, every
+    question triggers an extra call to summarise the older messages, in English (JS-016).
+
+## Open Questions
+
+- Should the session name follow the conversation language, or always be in English?
+- When persistence arrives (roadmap step 1), should DataWaeve become a feature of the running chatbot instead of a
+  separate process?
+- Should ingestion skip documents that are already in the session's knowledge space?
+- Should the CLI also offer document ingestion, like the GUI does?
+
+## Change Log
+
+| Version | Date       | Change                                                        |
+| ------- | ---------- | ------------------------------------------------------------- |
+| 0.1     | 2026-12-05 | Initial requirements, reverse-engineered from Chatterpy 0.2.0 |
