@@ -39,14 +39,14 @@ explained in one lesson of the [roadmap](ROADMAP.md).
 
 ```mermaid
 flowchart LR
-    S0["Step 0<br/>Restructure<br/>(no new features)<br/>Lesson 14"] --> S1["Step 1<br/>SQLite persistence<br/>Lesson 15"]
-    S1 --> S2["Step 2<br/>Per-session settings<br/>Lesson 16"]
-    S2 --> S3["Step 3<br/>FastAPI backend<br/>Lesson 17"]
-    S3 --> S4["Step 4<br/>Identity and ownership<br/>Lessons 18-19"]
-    S4 --> S5["Step 5<br/>Web frontend,<br/>Streamlit removed<br/>Lesson 20"]
+    S0["Step 0<br/>Restructure<br/>(no new features)<br/>Lesson 12"] --> S1["Step 1<br/>SQLite persistence<br/>Lesson 13"]
+    S1 --> S2["Step 2<br/>Per-session settings<br/>Lesson 14"]
+    S2 --> S3["Step 3<br/>FastAPI backend<br/>Lesson 15"]
+    S3 --> S4["Step 4<br/>Identity and ownership<br/>Lessons 16-17"]
+    S4 --> S5["Step 5<br/>Web frontend,<br/>Streamlit removed<br/>Lesson 18"]
 ```
 
-## Step 0 — Restructure without changing behaviour (Lesson 14)
+## Step 0 — Restructure without changing behaviour (Lesson 12)
 
 **Goal:** bring the code that exists today to the target architecture and domain model before adding features. The
 CLI, Streamlit and DataWaeve keep their features; the only behaviour changes are fixes the new model implies (retrieved
@@ -141,7 +141,7 @@ limitation 1 is closed.
 **Done when:** no service holds a current session; the application services match the
 [domain design](domain-design/README.md) except for ownership; step 1 only has to add SQLite adapters.
 
-## Step 1 — SQLite persistence (Lesson 15)
+## Step 1 — SQLite persistence (Lesson 13)
 
 - SQLite adapters (SQLAlchemy 2, schema managed by Alembic) for `SessionRepository`, from step 0.7, and for the new
   `KnowledgeSpaceRepository` and `SourceRepository`.
@@ -151,7 +151,7 @@ limitation 1 is closed.
 
 **Done when:** sessions and their documents survive a restart; integration tests run against a temporary SQLite file.
 
-## Step 2 — Per-session settings (Lesson 16)
+## Step 2 — Per-session settings (Lesson 14)
 
 - `SessionSettings` value object: provider, model, temperature, system prompt, RAG enabled. `config.yaml` provides the
   defaults.
@@ -160,7 +160,7 @@ limitation 1 is closed.
 
 **Done when:** two sessions can use two different models in the same run.
 
-## Step 3 — FastAPI backend (Lesson 17)
+## Step 3 — FastAPI backend (Lesson 15)
 
 - `interfaces/api/`: Chat API (list, create, rename, delete sessions; list messages; send message with SSE streaming)
   and RAG API (knowledge spaces, upload documents, ingest URLs, list and delete sources). Designed first with
@@ -173,7 +173,7 @@ limitation 1 is closed.
 
 **Done when:** every feature of the CLI and DataWaeve works through the API, and API contract tests pass.
 
-## Step 4 — Identity and ownership (Lessons 18–19)
+## Step 4 — Identity and ownership (Lessons 16–17)
 
 - `identity` context: registration, login, password hashing (pwdlib, Argon2), token issuing (PyJWT).
 - Sessions, knowledge spaces and sources get an owner; application services check it on every operation.
@@ -182,7 +182,7 @@ limitation 1 is closed.
 **Done when:** a user cannot see or change another user's sessions, knowledge spaces or sources, as shown by unit
 tests on the services and API tests.
 
-## Step 5 — Web frontend; Streamlit removed (Lesson 20)
+## Step 5 — Web frontend; Streamlit removed (Lesson 18)
 
 - `clients/web/`: ChatGPT-style frontend with session sidebar, chat area with streaming, composer, settings panel and
   knowledge management page, in React, Vite and TypeScript ([tech stack](tech-stack.md)).
@@ -223,7 +223,7 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | Risk                                                                            | Mitigation                                                                                          |
 | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | Step 0 changes many files at once and breaks behaviour without anyone noticing. | Characterisation tests first (0.1); one sub-step per commit; run the three applications after each. |
-| The tutorial articles refer to today's file paths.                              | Tag a release at each stage: lessons 11–13 point to v0.2.0, lesson 14 to v0.4.0 (end of step 0).    |
+| The tutorial articles refer to today's file paths.                              | Tag a release at each stage: lesson 11 points to v0.2.0, lesson 12 to v0.4.0 (end of step 0).       |
 | Moving retrieved context out of the history (0.6) changes answers.              | It is the intended fix of known limitation 1; record it in the change log of the requirements.      |
 | Qdrant local mode does not support several backend workers.                     | Run one worker until Qdrant server mode is configured (ADR-011).                                    |
 | Streamlit must keep working while the backend changes.                          | It calls the same application services as the API, and is covered by the same service tests.        |
@@ -235,4 +235,4 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | 0.1     | 2026-12-05 | Initial migration plan                                                                                                                           |
 | 0.2     | 2026-12-07 | Tools from the tech stack added to the steps                                                                                                     |
 | 0.3     | 2026-12-07 | Step 0 reaches the domain model too: new sub-step 0.7 (Session aggregate, selection in the interfaces, knowledge space deleted with its session) |
-| 0.4     | 2026-12-07 | Lessons renumbered: step 0 is lesson 14 (release 0.4.0; 0.3.0 is intermediate), steps 1–5 are lessons 15–20                                      |
+| 0.4     | 2026-12-07 | Lessons renumbered: step 0 is lesson 12 (release 0.4.0; 0.3.0 is intermediate), steps 1–5 are lessons 13–18                                      |

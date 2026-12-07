@@ -235,9 +235,10 @@ This avoids rebuilding the UI multiple times while the backend is still changing
 
 ## Proposed Lesson Sequence
 
-Released lessons: 1–10 in Chatterpy 0.1.0, 11–13 (sessions, multiple sessions, knowledge spaces) in 0.2.0.
+Released lessons: 1–10 in Chatterpy 0.1.0; lesson 11 (sessions, multiple sessions, a knowledge space per session) in
+0.2.0.
 
-### Lesson 14 — From tutorial code to a designed platform (Chatterpy 0.4.0)
+### Lesson 12 — From tutorial code to a designed platform (Chatterpy 0.4.0)
 
 Applies the methods of the Python articles on requirements, domain design and architecture to Chatterpy, and links
 to them instead of explaining them again:
@@ -250,41 +251,41 @@ to them instead of explaining them again:
 
 Chatterpy 0.3.0 is an intermediate release with the documents and the first half of the refactoring.
 
-### Lesson 15 — Persistence with SQLite
+### Lesson 13 — Persistence with SQLite
 
 - introduce repositories
 - persist sessions and messages
 - persist knowledge spaces and sources
 - restore data on startup
-- SQLite adapters for the repository ports introduced in lesson 14
+- SQLite adapters for the repository ports introduced in lesson 12
 - associate each session with a RAG space
 
-### Lesson 16 — Per-session settings
+### Lesson 14 — Per-session settings
 
 - move model/provider/temperature/system prompt into session settings
 - keep `config.yaml` as defaults
 - allow current CLI and UI to read and modify those settings
 
-### Lesson 17 — Backend APIs
+### Lesson 15 — Backend APIs
 
 - introduce FastAPI
 - add chat endpoints
 - add RAG ingestion endpoints
 - progressively decouple UI from backend logic
 
-### Lesson 18 — Registered users
+### Lesson 16 — Registered users
 
 - user registration
 - login
 - data ownership
 - protected APIs
 
-### Lesson 19 — Authorization and tenancy
+### Lesson 17 — Authorization and tenancy
 
 - enforce per-user isolation
 - prepare for roles and sharing models
 
-### Lesson 20 — New UX
+### Lesson 18 — New UX
 
 - ChatGPT/OpenWebUI-style interface
 - sessions/conversations sidebar
@@ -295,7 +296,7 @@ Chatterpy 0.3.0 is an intermediate release with the documents and the first half
 ## Notes on Naming
 
 _Superseded by the [domain design](domain-design/README.md): `SessionManager` is replaced by a session
-repository and the application services in lesson 14. The notes below are kept for the record._
+repository and the application services in lesson 12. The notes below are kept for the record._
 
 At this stage, it is not necessary to remove `Session` or `SessionManager`.
 
