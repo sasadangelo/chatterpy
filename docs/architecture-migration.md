@@ -94,7 +94,8 @@ for later, because it needs users (step 4). Each sub-step is one commit.
 - `interfaces/datawaeve/`: the DataWaeve CLI (argument parsing and printing only).
 - `interfaces/cli/` and `interfaces/streamlit/`: today's `chatterpy_app.py` and `gui/`, now calling the services.
   Uploads from the chat call `IngestionService` directly, so Conversation no longer deals with ingestion.
-- `memory/`, `protocols/`, `embeddings/`, `databases/` and `datasources/` stay in place until 0.4–0.6 move them.
+- `databases/` and `datasources/` stay in place until 0.4, `protocols/` and `embeddings/` until 0.5, `memory/` until
+  0.6.
 
 **Done when:** `ChatBOT` no longer exists, and `conversation` imports from `knowledge` only through a `RetrievalPort`.
 
@@ -121,11 +122,12 @@ Ports end in `Port`, adapters in `Adapter`, named after the technology they use 
 
 - `model_gateway/ports/`: `ChatModelPort` (invoke, stream) and `EmbeddingModelPort`, from today's `LLMProtocol` and
   `EmbeddingProtocol`; providers move to `adapters/` (`OllamaChatModelAdapter`, `OpenAIChatModelAdapter`,
-  `WatsonxChatModelAdapter`, `OllamaEmbeddingModelAdapter`).
+  `WatsonxChatModelAdapter`, `OllamaEmbeddingModelAdapter`). `protocols/` and `embeddings/` are removed.
 - Add an embedding URL setting (`rag.embedding_api_url`, defaulting to the Ollama URL) and use it instead of
   `protocol.api_url`.
 
-**Done when:** embeddings work with `protocol.name: openai` and a local Ollama for embeddings.
+**Done when:** embeddings work with `protocol.name: openai` and a local Ollama for embeddings; `src/chatterpy` has no
+`protocols/` or `embeddings/` package.
 
 ### 0.6 — Domain messages
 
@@ -133,8 +135,13 @@ Ports end in `Port`, adapters in `Adapter`, named after the technology they use 
   messages in the Model Gateway adapters.
 - Keep retrieved context out of the stored history: pass it to the model for the current question only (fixes
   [known limitation 1](requirements/README.md#known-limitations)).
+- `memory/` moves into Conversation: buffer and window become `conversation/domain/memory_policy.py`, working on domain
+  messages; the summary strategy goes to `conversation/application` and summarises through `ChatModelPort`. It moves
+  only now because it works on LangChain messages until `Message` exists, and the summary needs the Model Gateway of
+  0.5.
 
-**Done when:** `conversation/domain` and `conversation/application` import no LangChain module; the requirements' known
+**Done when:** `memory/` no longer exists; `conversation/domain` and `conversation/application` import no LangChain
+module; the requirements' known
 limitation 1 is closed.
 
 ### 0.7 — Session aggregate; the selected session moves to the interfaces
@@ -213,7 +220,7 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | `chatbot/session.py`                             | `conversation/domain/session.py`                                                                                                    | 0.3    |
 | `chatbot/session_manager.py`                     | `conversation/application/session_service.py`; `SessionRepositoryPort` in step 0.7                                                  | 0.3, 1 |
 | `chatbot/conversation.py`                        | `conversation/domain/conversation.py`                                                                                               | 0.3    |
-| `memory/`                                        | `conversation/domain/memory_policy.py` (buffer, window); summary in `conversation/application`                                      | 0.3    |
+| `memory/`                                        | `conversation/domain/memory_policy.py` (buffer, window); summary in `conversation/application`                                      | 0.6    |
 | `protocols/protocol.py`, `protocol_factory.py`   | `model_gateway/ports/chat_model.py`, `model_gateway/adapters/factory.py`                                                            | 0.5    |
 | `protocols/{ollama,openai,watsonx}_protocol.py`  | `model_gateway/adapters/{ollama,openai,watsonx}.py`                                                                                 | 0.5    |
 | `embeddings/`                                    | `model_gateway/ports/embedding_model.py`, `model_gateway/adapters/ollama_embeddings.py`                                             | 0.5    |
@@ -248,4 +255,4 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | 0.2     | 2026-12-07 | Tools from the tech stack added to the steps                                                                                                     |
 | 0.3     | 2026-12-07 | Step 0 reaches the domain model too: new sub-step 0.7 (Session aggregate, selection in the interfaces, knowledge space deleted with its session) |
 | 0.4     | 2026-12-07 | Lessons renumbered: step 0 is lesson 12 (release 0.4.0; 0.3.0 is intermediate), steps 1–5 are lessons 13–18                                      |
-| 0.5     | 2026-12-07 | Step 0.4 done; ports end in `Port`, adapters in `Adapter`                                                                                        |
+| 0.5     | 2026-12-07 | Step 0.4 done; ports end in `Port`, adapters in `Adapter`; `memory/` moves in 0.6, not 0.3                                                       |
