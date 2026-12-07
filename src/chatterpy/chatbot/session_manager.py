@@ -3,9 +3,11 @@
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
 import uuid
+from collections.abc import Callable
 
 from chatterpy.chatbot.session import Session
-from chatterpy.core import LoggerManager, chatterpy_config
+from chatterpy.core import LoggerManager
+from chatterpy.memory import BaseChatMemoryStrategy
 from chatterpy.rag.knowledge_space import KnowledgeSpace
 
 
@@ -19,16 +21,28 @@ class SessionManager:
     for RAG functionality.
     """
 
-    def __init__(self, system_message: str) -> None:
+    def __init__(
+        self,
+        system_message: str,
+        memory_strategy: Callable[[], BaseChatMemoryStrategy],
+        embedding_provider: str,
+        embedding_model: str,
+    ) -> None:
         """
         Initialize the SessionManager.
 
         Args:
             system_message: The system prompt that defines the AI's behavior
                           for all sessions
+            memory_strategy: Returns the memory strategy for a new session's conversation
+            embedding_provider: Recorded in each new knowledge space
+            embedding_model: Recorded in each new knowledge space
         """
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
         self._system_message: str = system_message
+        self._memory_strategy: Callable[[], BaseChatMemoryStrategy] = memory_strategy
+        self._embedding_provider: str = embedding_provider
+        self._embedding_model: str = embedding_model
         self._sessions: dict[str, Session] = {}
         self._knowledge_spaces: dict[str, KnowledgeSpace] = {}
         self._current_session_id: str | None = None
@@ -58,15 +72,11 @@ class SessionManager:
         """
         session_id = session_id if session_id else str(uuid.uuid4())
 
-        # Get embedding configuration from config
-        embedding_provider = chatterpy_config.rag.embedding_protocol
-        embedding_model = chatterpy_config.rag.embedding_model
-
         # The knowledge space shares the session's ID: 1 session = 1 knowledge space
         knowledge_space = KnowledgeSpace(
             knowledge_space_id=session_id,
-            embedding_provider=embedding_provider,
-            embedding_model=embedding_model,
+            embedding_provider=self._embedding_provider,
+            embedding_model=self._embedding_model,
         )
         self._knowledge_spaces[knowledge_space.id] = knowledge_space
         self._logger.info(f"Knowledge space created: {knowledge_space.id}")
@@ -74,6 +84,7 @@ class SessionManager:
         # Create session with knowledge space
         session = Session(
             system_message=self._system_message,
+            memory_strategy=self._memory_strategy(),
             session_id=session_id,
             session_name=session_name,
             knowledge_space_id=knowledge_space.id,

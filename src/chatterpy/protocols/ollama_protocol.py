@@ -9,7 +9,7 @@ from langchain_core.language_models.base import LanguageModelInput
 from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_ollama import ChatOllama
 
-from chatterpy.core import LoggerManager, chatterpy_config
+from chatterpy.core import LoggerManager
 from chatterpy.protocols.protocol import LLMProtocol
 
 OLLAMA_PARAM_MAP: dict[str, str] = {
@@ -33,12 +33,12 @@ class OllamaProtocol(LLMProtocol):
     _logger = LoggerManager.get_logger(name=__name__)
 
     def create_protocol(self) -> None:
-        model: str = chatterpy_config.protocol.model.name
-        base_url: str = chatterpy_config.protocol.api_url
+        model: str = self._config.model.name
+        base_url: str = self._config.api_url
         self._logger.info(f"Ollama protocol: model={model} - url={base_url}")
         # Translate semantic parameters into Ollama-specific
         params: dict[str, Any] = translate_parameters(
-            parameters=chatterpy_config.protocol.model.parameters,
+            parameters=self._config.model.parameters,
             mapping=OLLAMA_PARAM_MAP,
         )
         # Log LLM parameters

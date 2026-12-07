@@ -91,6 +91,23 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "Only the entry points use the composition root"
+type = "forbidden"
+source_modules = [
+  "chatterpy.chatbot",
+  "chatterpy.core",
+  "chatterpy.databases",
+  "chatterpy.datasources",
+  "chatterpy.datawaeve",
+  "chatterpy.embeddings",
+  "chatterpy.gui",
+  "chatterpy.memory",
+  "chatterpy.protocols",
+  "chatterpy.rag",
+]
+forbidden_modules = ["chatterpy.bootstrap"]
+
+[[tool.importlinter.contracts]]
 name = "core depends on no other Chatterpy package"
 type = "forbidden"
 source_modules = ["chatterpy.core"]

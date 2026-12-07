@@ -1,6 +1,6 @@
 # Configure ChatterPy
 
-ChatterPy and Datawaeve CLI use the following [configuration file](https://github.com/sasadangelo/chatterpy/blob/main/config.yaml). Below is a description of the fields:
+ChatterPy and Datawaeve CLI use the following [configuration file](https://github.com/sasadangelo/chatterpy/blob/main/config.yaml), in the project root. To use another file, set the `CHATTERPY_CONFIG` environment variable to its path. Below is a description of the fields:
 
 ## Configure ChatterPy
 

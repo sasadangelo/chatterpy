@@ -6,15 +6,12 @@
 
 import uuid
 
-import pytest
-
 from chatterpy.chatbot.session import Session
-
-pytestmark = pytest.mark.usefixtures("buffer_memory")
+from chatterpy.memory.memory import BufferMemoryStrategy
 
 
 def make_session() -> Session:
-    return Session(system_message="You are a helpful assistant.")
+    return Session(system_message="You are a helpful assistant.", memory_strategy=BufferMemoryStrategy())
 
 
 def test_new_session_has_default_name_and_uuid() -> None:
@@ -68,7 +65,7 @@ def test_only_the_first_message_names_the_session() -> None:
 
 
 def test_explicit_name_is_never_replaced() -> None:
-    session = Session(system_message="sys", session_name="My chat")
+    session = Session(system_message="sys", memory_strategy=BufferMemoryStrategy(), session_name="My chat")
 
     session.update_name_from_user_message("A question")
 

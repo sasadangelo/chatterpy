@@ -2,9 +2,12 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
-from chatterpy.core import chatterpy_config
+from collections.abc import Callable
+
+from langchain_core.embeddings import Embeddings
+
+from chatterpy.core import RagConfig
 from chatterpy.databases.qdrant_db import QdrantDatabase
-from chatterpy.embeddings import EmbeddingProtocol, EmbeddingProtocolFactory
 from chatterpy.rag.knowledge_space import KnowledgeSpace
 
 
@@ -18,24 +21,29 @@ class RAG:
     ensuring document isolation between different sessions.
     """
 
-    def __init__(self, knowledge_space: KnowledgeSpace | None = None) -> None:
+    def __init__(
+        self,
+        config: RagConfig,
+        embeddings: Callable[[], Embeddings],
+        knowledge_space: KnowledgeSpace | None = None,
+    ) -> None:
         """
         Initialize RAG with a knowledge space.
 
         Args:
+            config: The RAG settings
+            embeddings: Returns the embedding model; called only when RAG is enabled
             knowledge_space: Optional knowledge space for this RAG instance.
-                           If not provided, uses default collection from config.
+                           If not provided, uses the default collection from the settings.
         """
-        self.rag_enabled: bool = chatterpy_config.rag.enabled
+        self.rag_enabled: bool = config.enabled
         self.knowledge_space: KnowledgeSpace | None = knowledge_space
-
-        embedding_protocol: EmbeddingProtocol = EmbeddingProtocolFactory.get_embedding_protocol()
 
         # Use knowledge space collection name if available, otherwise use default
         collection_name = knowledge_space.vector_collection_name if knowledge_space else None
 
         self.db: QdrantDatabase | None = (
-            QdrantDatabase(embeddings=embedding_protocol.embeddings, collection_name=collection_name)
+            QdrantDatabase(embeddings=embeddings(), config=config, collection_name=collection_name)
             if self.rag_enabled
             else None
         )

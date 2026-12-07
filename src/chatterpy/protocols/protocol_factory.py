@@ -4,7 +4,7 @@
 # -----------------------------------------------------------------------------
 from typing import Any
 
-from chatterpy.core import LoggerManager, ProtocolName, chatterpy_config
+from chatterpy.core import LoggerManager, ProtocolConfig, ProtocolName
 from chatterpy.protocols.ollama_protocol import OllamaProtocol
 from chatterpy.protocols.openai_protocol import OpenAIProtocol
 from chatterpy.protocols.protocol import LLMProtocol
@@ -20,10 +20,10 @@ class LLMProtocolFactory:
     }
 
     @classmethod
-    def get_protocol(cls) -> LLMProtocol:
-        protocol_name: ProtocolName = chatterpy_config.protocol.name
+    def get_protocol(cls, config: ProtocolConfig) -> LLMProtocol:
+        protocol_name: ProtocolName = config.name
         cls._logger.info(f"Protocol name: {protocol_name}")
         protocol_class: Any | None = cls.protocols.get(protocol_name)
         if not protocol_class:
             raise ValueError(f"Unsupported provider: {protocol_name}")
-        return protocol_class()
+        return protocol_class(config)

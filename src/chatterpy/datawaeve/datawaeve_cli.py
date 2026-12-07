@@ -13,8 +13,9 @@ from chatterpy.datawaeve.ingestion_service import IngestionService
 
 # DataWaeve CLI class
 class DataWeaveCLI:
-    def __init__(self) -> None:
+    def __init__(self, ingestion_service: IngestionService) -> None:
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
+        self._ingestion_service: IngestionService = ingestion_service
         self.sources: list[Source] = []
 
     def process_sources(self, collection_name: str | None = None) -> None:
@@ -25,7 +26,7 @@ class DataWeaveCLI:
             collection_name: The target session's knowledge space collection.
                             If not provided, falls back to the default collection from config.
         """
-        total_chunks: int = IngestionService().ingest(sources=self.sources, collection_name=collection_name)
+        total_chunks: int = self._ingestion_service.ingest(sources=self.sources, collection_name=collection_name)
         print(f"Stored {total_chunks} chunks.")
 
     def load_pdf_sources(self, pdf_paths) -> None:

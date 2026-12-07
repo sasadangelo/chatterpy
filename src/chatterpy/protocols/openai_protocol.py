@@ -9,7 +9,7 @@ from langchain_core.language_models.base import LanguageModelInput
 from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_openai import ChatOpenAI
 
-from chatterpy.core import LoggerManager, chatterpy_config
+from chatterpy.core import LoggerManager
 from chatterpy.protocols.protocol import LLMProtocol
 
 
@@ -20,9 +20,9 @@ class OpenAIProtocol(LLMProtocol):
     _logger = LoggerManager.get_logger(name=__name__)
 
     def create_protocol(self) -> None:
-        model: str = chatterpy_config.protocol.model.name
-        base_url: str = chatterpy_config.protocol.api_url
-        params = dict(chatterpy_config.protocol.model.parameters)
+        model: str = self._config.model.name
+        base_url: str = self._config.api_url
+        params = dict(self._config.model.parameters)
 
         # Non standard parameters / OpenAI-incompatible
         model_kwargs = {}

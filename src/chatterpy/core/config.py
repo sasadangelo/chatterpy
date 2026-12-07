@@ -3,6 +3,7 @@
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
 from enum import Enum
+from pathlib import Path
 from typing import ClassVar
 
 from pydantic import BaseModel, Field
@@ -84,7 +85,6 @@ class AppSettings(BaseSettings):
     rag: RagConfig
 
     model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(
-        yaml_file="config.yaml",
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
@@ -99,7 +99,7 @@ class AppSettings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """Customize settings sources: YAML file only."""
+        """Customize settings sources: the YAML file first, then environment variables."""
         return (
             YamlConfigSettingsSource(settings_cls),
             env_settings,
@@ -107,5 +107,29 @@ class AppSettings(BaseSettings):
         )
 
 
-# Load settings at module import
-chatterpy_config: AppSettings = AppSettings()  # type: ignore[call-arg]
+def load_settings(config_file: Path) -> AppSettings:
+    """
+    Load the application settings from a YAML file.
+
+    Only the composition root (`chatterpy.bootstrap`) calls this; every other module receives the settings, or the
+    section it needs, as an argument.
+
+    Args:
+        config_file: Path of the YAML configuration file
+
+    Returns:
+        The validated settings
+
+    Raises:
+        FileNotFoundError: If the file does not exist
+    """
+    if not config_file.is_file():
+        raise FileNotFoundError(f"Configuration file not found: {config_file}")
+
+    # pydantic-settings reads the YAML path from the class configuration, so a subclass carries the chosen file.
+    settings_cls: type[AppSettings] = type(
+        "AppSettingsFromFile",
+        (AppSettings,),
+        {"model_config": SettingsConfigDict(**{**AppSettings.model_config, "yaml_file": config_file})},
+    )
+    return settings_cls()  # type: ignore[call-arg]  # values come from the YAML file

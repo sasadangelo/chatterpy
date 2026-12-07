@@ -62,7 +62,8 @@ See this document to understand [how to configure ChatterPy and Datawaeve CLI](d
 
 ## How to run the ChatterPy and DataWaeve CLI
 
-All commands run from the project root. `config.yaml` and `.env` are read from the directory you start from.
+`config.yaml`, `.env` and the `logs/` folder are in the project root, whatever directory you start from. To use another
+configuration file, set `CHATTERPY_CONFIG` to its path.
 
 ### How to run the ChatterPy in GUI mode
 

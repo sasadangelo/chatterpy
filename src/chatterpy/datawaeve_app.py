@@ -6,24 +6,16 @@ import argparse
 import sys
 from argparse import ArgumentParser, Namespace
 
-from dotenv import load_dotenv
-
-from chatterpy.core import LoggerManager, chatterpy_config, setup_logging
+from chatterpy.bootstrap import build_ingestion_service, load_app_settings, start_logging
+from chatterpy.core import AppSettings, LoggerManager
 from chatterpy.datawaeve.datawaeve_cli import DataWeaveCLI
 from chatterpy.rag.knowledge_space import KnowledgeSpace
 
-# Load environment variables
-load_dotenv()
+# Load .env and the configuration file
+settings: AppSettings = load_app_settings()
 
 # Initialize logging first
-setup_logging(
-    level=chatterpy_config.datawave_log.level,
-    console=chatterpy_config.datawave_log.console,
-    file=chatterpy_config.datawave_log.file,
-    rotation=chatterpy_config.datawave_log.rotation,
-    retention=chatterpy_config.datawave_log.retention,
-    compression=chatterpy_config.datawave_log.compression,
-)
+start_logging(settings.datawave_log)
 
 # Create a main logger
 logger = LoggerManager.get_logger(name="main")
@@ -69,7 +61,7 @@ def main() -> None:
 
     # Load data from all the supported data sources
     try:
-        datawaeve_cli: DataWeaveCLI = DataWeaveCLI()
+        datawaeve_cli: DataWeaveCLI = DataWeaveCLI(ingestion_service=build_ingestion_service(settings))
         datawaeve_cli.load_pdf_sources(pdf_paths=args.pdf) if args.pdf else []
         datawaeve_cli.load_wikipedia_sources(wikipedia_urls=args.wikipedia) if args.wikipedia else []
         datawaeve_cli.process_sources(collection_name=collection_name)

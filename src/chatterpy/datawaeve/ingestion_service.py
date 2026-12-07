@@ -2,12 +2,14 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
+from collections.abc import Callable
+
+from langchain_core.embeddings import Embeddings
 from langchain_text_splitters import TokenTextSplitter
 
-from chatterpy.core import LoggerManager, chatterpy_config
+from chatterpy.core import LoggerManager, RagConfig
 from chatterpy.databases.qdrant_db import QdrantDatabase
 from chatterpy.datasources.data_source import Source
-from chatterpy.embeddings import EmbeddingProtocol, EmbeddingProtocolFactory
 
 
 class IngestionService:
@@ -19,8 +21,15 @@ class IngestionService:
     and by ChatBOT (which reuses the current session's already-open RAG database).
     """
 
-    def __init__(self) -> None:
+    def __init__(self, config: RagConfig, embeddings: Callable[[], Embeddings]) -> None:
+        """
+        Args:
+            config: The RAG settings (chunk size and overlap, Qdrant storage)
+            embeddings: Returns the embedding model; called only when chunks are stored
+        """
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
+        self._config: RagConfig = config
+        self._embeddings: Callable[[], Embeddings] = embeddings
 
     def chunk_source(self, source: Source) -> list[str]:
         """
@@ -34,8 +43,8 @@ class IngestionService:
         """
         source.load_data()
         text: str = source.get_text()
-        chunk_size: int = chatterpy_config.rag.document_chunk_size
-        chunk_overlap: int = chatterpy_config.rag.document_chunk_overlap
+        chunk_size: int = self._config.document_chunk_size
+        chunk_overlap: int = self._config.document_chunk_overlap
         text_splitter: TokenTextSplitter = TokenTextSplitter(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
         return text_splitter.split_text(text)
 
@@ -54,9 +63,8 @@ class IngestionService:
         Returns:
             The total number of chunks stored
         """
-        target_collection: str = collection_name if collection_name else chatterpy_config.rag.qdrant_collection
-        embedding_protocol: EmbeddingProtocol = EmbeddingProtocolFactory.get_embedding_protocol()
-        db = QdrantDatabase(embeddings=embedding_protocol.embeddings, collection_name=collection_name)
+        target_collection: str = collection_name if collection_name else self._config.qdrant_collection
+        db = QdrantDatabase(embeddings=self._embeddings(), config=self._config, collection_name=collection_name)
 
         total_chunks = 0
         try:

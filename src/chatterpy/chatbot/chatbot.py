@@ -4,31 +4,50 @@
 # -----------------------------------------------------------------------------
 import os
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage, SystemMessage
 
 from chatterpy.chatbot.session_manager import SessionManager
-from chatterpy.core import LoggerManager, chatterpy_config
+from chatterpy.core import LoggerManager
 from chatterpy.datasources.pdf_source import PDFSource
 from chatterpy.datasources.wikipedia_source import WikipediaSource, is_valid_wikipedia_url
 from chatterpy.datawaeve.ingestion_service import IngestionService
-from chatterpy.protocols import LLMProtocol, LLMProtocolFactory
-from chatterpy.rag import RAG
+from chatterpy.protocols import LLMProtocol
+from chatterpy.rag import RAG, KnowledgeSpace
 
 
 class ChatBOT:
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        protocol: LLMProtocol,
+        session_manager: SessionManager,
+        ingestion_service: IngestionService,
+        rag_enabled: bool,
+        rag_factory: Callable[[KnowledgeSpace], RAG],
+    ) -> None:
+        """
+        Build the chatbot from its collaborators; see `chatterpy.bootstrap.build_chatbot`.
+
+        Args:
+            protocol: The chat model that writes the answers
+            session_manager: Holds the sessions and the current one
+            ingestion_service: Splits documents into chunks
+            rag_enabled: Whether answers use the session's knowledge space
+            rag_factory: Opens the RAG handler of a knowledge space
+        """
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
-        # Initialize the model provider according to the configuration file config.yml.
-        self._protocol: LLMProtocol = LLMProtocolFactory.get_protocol()
-        # Generate text using the model
-        system_message: str = chatterpy_config.system_message
-        self._logger.info(f"System Message: {system_message}")
-        # Create a session manager to handle multiple sessions
-        self._session_manager: SessionManager = SessionManager(system_message=system_message)
+        self._protocol: LLMProtocol = protocol
+        self._session_manager: SessionManager = session_manager
+        self._ingestion_service: IngestionService = ingestion_service
+        self._rag_enabled: bool = rag_enabled
+        self._rag_factory: Callable[[KnowledgeSpace], RAG] = rag_factory
         # Cache RAG instances per knowledge space
         self._rag_instances: dict[str, RAG] = {}
+
+    def is_rag_enabled(self) -> bool:
+        """Whether documents can be added to sessions and used in answers."""
+        return self._rag_enabled
 
     def _get_rag_for_session(self) -> RAG | None:
         """
@@ -37,7 +56,7 @@ class ChatBOT:
         Returns:
             RAG instance for the current session or None if RAG is disabled
         """
-        if not chatterpy_config.rag.enabled:
+        if not self._rag_enabled:
             return None
 
         current_session = self._session_manager.get_current_session()
@@ -53,7 +72,7 @@ class ChatBOT:
         # Create new RAG instance for this knowledge space
         knowledge_space = self._session_manager.get_knowledge_space(knowledge_space_id)
         if knowledge_space:
-            rag: RAG = RAG(knowledge_space=knowledge_space)
+            rag: RAG = self._rag_factory(knowledge_space)
             self._rag_instances[knowledge_space_id] = rag
             self._logger.info(f"Created RAG instance for knowledge space: {knowledge_space_id}")
             return rag
@@ -243,7 +262,7 @@ class ChatBOT:
             tmp_path = os.path.join(tmp_dir, filename)
             with open(tmp_path, "wb") as f:
                 f.write(content)
-            chunks: list[str] = IngestionService().chunk_source(PDFSource(path=tmp_path))
+            chunks: list[str] = self._ingestion_service.chunk_source(PDFSource(path=tmp_path))
 
         if not chunks:
             return False, f"No content could be extracted from '{filename}'."
@@ -272,7 +291,7 @@ class ChatBOT:
         if rag is None or not rag.is_enabled() or rag.db is None:
             return False, "RAG is not enabled for this session."
 
-        chunks: list[str] = IngestionService().chunk_source(WikipediaSource(source=url))
+        chunks: list[str] = self._ingestion_service.chunk_source(WikipediaSource(source=url))
         if not chunks:
             return False, f"No content could be extracted from: {url}"
 

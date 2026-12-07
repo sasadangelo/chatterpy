@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
+from collections.abc import Callable
 from typing import cast
 
 import streamlit as st
@@ -9,12 +10,15 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from streamlit.delta_generator import DeltaGenerator
 
 from chatterpy.chatbot.chatbot import ChatBOT
-from chatterpy.core import chatterpy_config
 from chatterpy.gui.page import Page
 
 
 # This class is responsible for displaying the ChatBOT page using Streamlit.
 class ChatBotPage(Page):
+    def __init__(self, chatbot_factory: Callable[[], ChatBOT]) -> None:
+        # Builds the chatbot of a browser session the first time the page is rendered in it
+        self._chatbot_factory: Callable[[], ChatBOT] = chatbot_factory
+
     # Renders the ChatBOT page.
     def render(self) -> None:
         # Initialize the page with the title, header, and sidebar.
@@ -61,7 +65,7 @@ class ChatBotPage(Page):
         st.set_page_config(page_title="ChatterPy")
         st.header(body="ChatterPy")
         if "chatbot" not in st.session_state:
-            chatbot: ChatBOT = ChatBOT()
+            chatbot: ChatBOT = self._chatbot_factory()
             st.session_state.chatbot = chatbot
         else:
             chatbot = cast(ChatBOT, st.session_state.chatbot)
@@ -112,7 +116,7 @@ class ChatBotPage(Page):
         st.sidebar.markdown(body="---")
         st.sidebar.markdown(body="**📚 Knowledge Base**")
 
-        if not chatterpy_config.rag.enabled:
+        if not chatbot.is_rag_enabled():
             st.sidebar.caption(body="RAG is disabled (set rag.enabled: true in config.yaml to upload documents).")
         else:
             st.sidebar.caption(body="Documents are added to the current session only.")

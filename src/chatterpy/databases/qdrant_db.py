@@ -10,7 +10,7 @@ from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 from qdrant_client.http.models import Distance, VectorParams
 
-from chatterpy.core import DistanceFunction, LoggerManager, chatterpy_config
+from chatterpy.core import DistanceFunction, LoggerManager, RagConfig
 from chatterpy.databases.db import Database
 
 DEFAULT_QDRANT_PATH = "~/.qdrant"
@@ -27,17 +27,19 @@ class QdrantDatabase(Database):
     _clients: ClassVar[dict[str, QdrantClient]] = {}
     _client_refs: ClassVar[dict[str, int]] = {}
 
-    def __init__(self, embeddings, collection_name: str | None = None) -> None:
+    def __init__(self, embeddings, config: RagConfig, collection_name: str | None = None) -> None:
         """
         Initialize QdrantDatabase with support for multiple collections.
 
         Args:
             embeddings: The embedding model to use
-            collection_name: Optional collection name. If not provided, uses default from config
+            config: The RAG settings (storage path, vector size, distance, top k)
+            collection_name: Optional collection name. If not provided, uses the default from the settings
         """
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
-        self._qdrant_path = os.path.expanduser(chatterpy_config.rag.qdrant_path)
-        self._qdrant_collection = collection_name if collection_name else chatterpy_config.rag.qdrant_collection
+        self._config: RagConfig = config
+        self._qdrant_path = os.path.expanduser(config.qdrant_path)
+        self._qdrant_collection = collection_name if collection_name else config.qdrant_collection
         self._closed = False
 
         # Verify if the path exists
@@ -78,8 +80,8 @@ class QdrantDatabase(Database):
             self._logger.info(f"Qdrant collection {self._qdrant_collection} already exists.")
         except ValueError:
             self._logger.info(f"Qdrant collection {self._qdrant_collection} does not exist. Creating the collection...")
-            embedding_vector_size: int = chatterpy_config.rag.embedding_vector_size
-            embedding_distance_function: DistanceFunction = chatterpy_config.rag.embedding_distance_function
+            embedding_vector_size: int = self._config.embedding_vector_size
+            embedding_distance_function: DistanceFunction = self._config.embedding_distance_function
             self._qdrant_client.create_collection(
                 collection_name=self._qdrant_collection,
                 vectors_config=VectorParams(size=embedding_vector_size, distance=Distance(embedding_distance_function)),
@@ -101,7 +103,7 @@ class QdrantDatabase(Database):
             List of relevant text chunks or None if no results
         """
         context: list[str] | None = None
-        rag_top_k_chunks: int = chatterpy_config.rag.top_k_chunks
+        rag_top_k_chunks: int = self._config.top_k_chunks
         if self._qdrant_vectore_store:
             context = [
                 c.page_content

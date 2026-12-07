@@ -6,7 +6,7 @@ from langchain_core.messages import SystemMessage
 from langchain_core.messages.base import BaseMessage
 
 from chatterpy.core import LoggerManager
-from chatterpy.memory import BaseChatMemoryStrategy, MemoryFactory
+from chatterpy.memory import BaseChatMemoryStrategy
 
 
 class Conversation:
@@ -17,17 +17,18 @@ class Conversation:
     to process messages before sending them to the LLM.
     """
 
-    def __init__(self, system_message: str) -> None:
+    def __init__(self, system_message: str, memory_strategy: BaseChatMemoryStrategy) -> None:
         """
         Initialize the conversation with a system message.
 
         Args:
             system_message: The system prompt that defines the AI's behavior
+            memory_strategy: Decides which part of the history is sent to the model
         """
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
         self._system_message = SystemMessage(content=system_message)
         self._history: list[BaseMessage] = []
-        self._memory_strategy: BaseChatMemoryStrategy = MemoryFactory.get_memory()
+        self._memory_strategy: BaseChatMemoryStrategy = memory_strategy
 
         # Log the memory strategy name in a readable format
         strategy_name = self._memory_strategy.__class__.__name__.replace("MemoryStrategy", "")

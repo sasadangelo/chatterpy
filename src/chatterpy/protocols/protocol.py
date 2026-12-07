@@ -8,9 +8,12 @@ from collections.abc import Iterator
 from langchain_core.language_models.base import LanguageModelInput
 from langchain_core.messages import AIMessage, AIMessageChunk
 
+from chatterpy.core import ProtocolConfig
+
 
 class LLMProtocol(ABC):
-    def __init__(self) -> None:
+    def __init__(self, config: ProtocolConfig) -> None:
+        self._config: ProtocolConfig = config
         self.create_protocol()
 
     @abstractmethod

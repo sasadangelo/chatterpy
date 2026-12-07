@@ -2,23 +2,15 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
-from dotenv import load_dotenv
-
-from chatterpy.core import LoggerManager, chatterpy_config, setup_logging
+from chatterpy.bootstrap import build_chatbot, load_app_settings, start_logging
+from chatterpy.core import AppSettings, LoggerManager
 from chatterpy.gui import ChatBotPage, Page
 
-# Load environment variables
-load_dotenv()
+# Load .env and the configuration file
+settings: AppSettings = load_app_settings()
 
 # Initialize logging first
-setup_logging(
-    level=chatterpy_config.log.level,
-    console=chatterpy_config.log.console,
-    file=chatterpy_config.log.file,
-    rotation=chatterpy_config.log.rotation,
-    retention=chatterpy_config.log.retention,
-    compression=chatterpy_config.log.compression,
-)
+start_logging(settings.log)
 
 # Create a main logger
 logger = LoggerManager.get_logger(name="main")
@@ -50,7 +42,7 @@ class ChatBotApp:
 
     # Runs the TrainingApp and initializes the first page as ActivityOverviewPage.
     def run(self):
-        self.select_page(ChatBotPage())
+        self.select_page(ChatBotPage(chatbot_factory=lambda: build_chatbot(settings)))
 
     # Selects and renders the current page based on user navigation logic.
     def select_page(self, page: Page):
