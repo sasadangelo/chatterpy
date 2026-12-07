@@ -2,8 +2,8 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
-from chatterpy.bootstrap import build_chatbot, load_app_settings, start_logging
-from chatterpy.chatbot.chatbot import ChatBOT
+from chatterpy.bootstrap import ChatServices, build_chat_services, load_app_settings, start_logging
+from chatterpy.conversation.application.session_service import SessionService
 from chatterpy.core import AppSettings, LoggerManager
 
 # Load .env and the configuration file
@@ -15,15 +15,16 @@ start_logging(settings.log)
 # Create a main logger
 logger = LoggerManager.get_logger(name="main")
 
-# Create a ChatBOT object
-chatbot: ChatBOT = build_chatbot(settings)
+# Create the application services
+services: ChatServices = build_chat_services(settings)
+session_service: SessionService = services.sessions
 
 # Log the session ID
-logger.info(f"Session ID: {chatbot.get_session_id()}")
+logger.info(f"Session ID: {session_service.get_session_id()}")
 
 # Print a welcome message for the ChatterPy command-line interface.
 print("Welcome to the ChatterPy command-line interface!")
-print(f"Session ID: {chatbot.get_session_id()}")
+print(f"Session ID: {session_service.get_session_id()}")
 print("\nCommands:")
 print("  /new       - Create a new session")
 print("  /delete    - Delete a session")
@@ -44,13 +45,13 @@ def handle_command(command: str) -> None:
     cmd: str = command.lower().strip()
 
     if cmd == "/new":
-        new_session_id: str = chatbot.create_session()
+        new_session_id: str = session_service.create_session()
         print(f"✓ Created and switched to new session: {new_session_id}")
         logger.info(f"Created new session: {new_session_id}")
 
     elif cmd == "/list":
-        sessions: list[dict[str, str]] = chatbot.list_sessions()
-        current_id: str | None = chatbot.get_session_id()
+        sessions: list[dict[str, str]] = session_service.list_sessions()
+        current_id: str | None = session_service.get_session_id()
         print(f"\nSessions ({len(sessions)}):")
         for session_info in sessions:
             marker = "*" if session_info["id"] == current_id else " "
@@ -58,8 +59,8 @@ def handle_command(command: str) -> None:
         print()
 
     elif cmd == "/switch":
-        sessions = chatbot.list_sessions()
-        current_id = chatbot.get_session_id()
+        sessions = session_service.list_sessions()
+        current_id = session_service.get_session_id()
         print("\nAvailable sessions:")
         for i, session_info in enumerate(sessions, 1):
             marker = "*" if session_info["id"] == current_id else " "
@@ -70,7 +71,7 @@ def handle_command(command: str) -> None:
                 idx = int(choice) - 1
                 if 0 <= idx < len(sessions):
                     session_id = sessions[idx]["id"]
-                    if chatbot.switch_session(session_id):
+                    if session_service.switch_session(session_id):
                         print(f"✓ Switched to session: {session_id}")
                         logger.info(f"Switched to session: {session_id}")
                     else:
@@ -81,8 +82,8 @@ def handle_command(command: str) -> None:
             print("✗ Invalid input")
 
     elif cmd == "/delete":
-        sessions = chatbot.list_sessions()
-        current_id = chatbot.get_session_id()
+        sessions = session_service.list_sessions()
+        current_id = session_service.get_session_id()
         if len(sessions) == 1:
             print("✗ Cannot delete the last session")
             return
@@ -99,10 +100,10 @@ def handle_command(command: str) -> None:
                     session_name = sessions[idx]["name"]
                     confirm = input(f"Delete session '{session_name}' ({session_id})? (y/N): ").strip().lower()
                     if confirm == "y":
-                        if chatbot.delete_session(session_id):
+                        if session_service.delete_session(session_id):
                             print(f"✓ Deleted session: {session_name} ({session_id})")
                             if session_id == current_id:
-                                print(f"✓ Switched to session: {chatbot.get_session_id()}")
+                                print(f"✓ Switched to session: {session_service.get_session_id()}")
                             logger.info(f"Deleted session: {session_id}")
                         else:
                             print("✗ Failed to delete session")
@@ -112,7 +113,7 @@ def handle_command(command: str) -> None:
             print("✗ Invalid input")
 
     elif cmd == "/clear":
-        chatbot.clear_conversation()
+        session_service.clear_conversation()
         print("✓ Conversation cleared")
         logger.info("Conversation cleared")
 
@@ -122,7 +123,7 @@ def handle_command(command: str) -> None:
 
 
 # This is the main entry point of the ChatterPy command-line interface.
-# It handles command-line arguments, initializes the ChatBOT, and
+# It uses the application services built by the composition root, and
 # facilitates a conversation with the ChatterPy until the user chooses to exit.
 def main() -> None:
     try:
@@ -146,7 +147,7 @@ def main() -> None:
             print("assistant> ", end="", flush=True)
 
             response_parts: list[str] = []
-            for chunk in chatbot.get_answer(question=user_message):
+            for chunk in services.answering.get_answer(question=user_message):
                 chunk_text: str = chunk.text
                 print(chunk_text, end="", flush=True)
                 response_parts.append(chunk_text)
@@ -162,8 +163,7 @@ def main() -> None:
         print("\nBye.")
     finally:
         # Clean up resources before exit
-        if hasattr(chatbot, "rag") and chatbot.rag and hasattr(chatbot.rag, "db") and chatbot.rag.db:
-            chatbot.rag.db.close()
+        services.knowledge.retrieval.close()
 
 
 if __name__ == "__main__":

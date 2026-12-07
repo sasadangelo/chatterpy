@@ -7,7 +7,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from chatterpy.rag.knowledge_space import KnowledgeSpace
+from chatterpy.knowledge.domain.knowledge_space import KnowledgeSpace
 
 KS_ID = "123e4567-e89b-12d3-a456-426614174000"
 

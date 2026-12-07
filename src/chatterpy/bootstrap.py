@@ -10,19 +10,21 @@ its constructor.
 """
 
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
 from langchain_core.embeddings import Embeddings
 
-from chatterpy.chatbot.chatbot import ChatBOT
-from chatterpy.chatbot.session_manager import SessionManager
+from chatterpy.conversation.application.answering_service import AnsweringService
+from chatterpy.conversation.application.session_service import SessionService
 from chatterpy.core import AppSettings, LogConfig, LoggerManager, load_settings, setup_logging
-from chatterpy.datawaeve.ingestion_service import IngestionService
+from chatterpy.databases.qdrant_db import QdrantDatabase
 from chatterpy.embeddings import EmbeddingProtocolFactory
+from chatterpy.knowledge.application.ingestion_service import IngestionService
+from chatterpy.knowledge.application.retrieval_service import RetrievalService
 from chatterpy.memory import BaseChatMemoryStrategy, MemoryFactory
 from chatterpy.protocols import LLMProtocol, LLMProtocolFactory
-from chatterpy.rag import RAG, KnowledgeSpace
 
 # src/chatterpy/bootstrap.py -> the project root, where config.yaml and .env live
 PROJECT_ROOT: Path = Path(__file__).resolve().parents[2]
@@ -54,6 +56,23 @@ def start_logging(config: LogConfig) -> None:
     )
 
 
+@dataclass(frozen=True)
+class KnowledgeServices:
+    """The Knowledge context's application services."""
+
+    retrieval: RetrievalService
+    ingestion: IngestionService
+
+
+@dataclass(frozen=True)
+class ChatServices:
+    """The application services a chat interface (CLI, Streamlit) works with."""
+
+    sessions: SessionService
+    answering: AnsweringService
+    knowledge: KnowledgeServices
+
+
 def _embeddings(settings: AppSettings) -> Embeddings:
     # Embeddings use the chat provider's URL (to be fixed in migration step 0.5)
     return EmbeddingProtocolFactory.get_embedding_protocol(
@@ -61,13 +80,28 @@ def _embeddings(settings: AppSettings) -> Embeddings:
     ).embeddings
 
 
-def build_ingestion_service(settings: AppSettings) -> IngestionService:
-    """The ingestion service, used by DataWaeve and by the chatbot."""
-    return IngestionService(config=settings.rag, embeddings=lambda: _embeddings(settings))
+def build_knowledge_services(settings: AppSettings) -> KnowledgeServices:
+    """Retrieval and ingestion, sharing the open vector collections. Used by DataWaeve and by the chat."""
+
+    def open_collection(collection_name: str) -> QdrantDatabase:
+        return QdrantDatabase(embeddings=_embeddings(settings), config=settings.rag, collection_name=collection_name)
+
+    retrieval = RetrievalService(
+        enabled=settings.rag.enabled,
+        embedding_provider=settings.rag.embedding_protocol,
+        embedding_model=settings.rag.embedding_model,
+        open_collection=open_collection,
+    )
+    ingestion = IngestionService(
+        chunk_size=settings.rag.document_chunk_size,
+        chunk_overlap=settings.rag.document_chunk_overlap,
+        knowledge_spaces=retrieval,
+    )
+    return KnowledgeServices(retrieval=retrieval, ingestion=ingestion)
 
 
-def build_chatbot(settings: AppSettings) -> ChatBOT:
-    """The chatbot with its chat model, sessions, memory strategy and knowledge spaces."""
+def build_chat_services(settings: AppSettings) -> ChatServices:
+    """Sessions, answering and knowledge services for one chat interface (a CLI process or a browser tab)."""
     logger = LoggerManager.get_logger(name="bootstrap")
     protocol: LLMProtocol = LLMProtocolFactory.get_protocol(config=settings.protocol)
     logger.info(f"System Message: {settings.system_message}")
@@ -75,19 +109,11 @@ def build_chatbot(settings: AppSettings) -> ChatBOT:
     def memory_strategy() -> BaseChatMemoryStrategy:
         return MemoryFactory.get_memory(config=settings.memory, protocol=protocol)
 
-    def rag_for(knowledge_space: KnowledgeSpace) -> RAG:
-        return RAG(config=settings.rag, embeddings=lambda: _embeddings(settings), knowledge_space=knowledge_space)
-
-    session_manager = SessionManager(
+    knowledge = build_knowledge_services(settings)
+    sessions = SessionService(
         system_message=settings.system_message,
         memory_strategy=memory_strategy,
-        embedding_provider=settings.rag.embedding_protocol,
-        embedding_model=settings.rag.embedding_model,
+        retrieval=knowledge.retrieval,
     )
-    return ChatBOT(
-        protocol=protocol,
-        session_manager=session_manager,
-        ingestion_service=build_ingestion_service(settings),
-        rag_enabled=settings.rag.enabled,
-        rag_factory=rag_for,
-    )
+    answering = AnsweringService(protocol=protocol, sessions=sessions, retrieval=knowledge.retrieval)
+    return ChatServices(sessions=sessions, answering=answering, knowledge=knowledge)

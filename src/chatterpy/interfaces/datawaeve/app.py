@@ -6,10 +6,10 @@ import argparse
 import sys
 from argparse import ArgumentParser, Namespace
 
-from chatterpy.bootstrap import build_ingestion_service, load_app_settings, start_logging
+from chatterpy.bootstrap import KnowledgeServices, build_knowledge_services, load_app_settings, start_logging
 from chatterpy.core import AppSettings, LoggerManager
-from chatterpy.datawaeve.datawaeve_cli import DataWeaveCLI
-from chatterpy.rag.knowledge_space import KnowledgeSpace
+from chatterpy.interfaces.datawaeve.datawaeve_cli import DataWeaveCLI
+from chatterpy.knowledge.domain.knowledge_space import KnowledgeSpace
 
 # Load .env and the configuration file
 settings: AppSettings = load_app_settings()
@@ -60,24 +60,27 @@ def main() -> None:
     print(f"Target collection: {collection_name}")
 
     # Load data from all the supported data sources
+    knowledge: KnowledgeServices = build_knowledge_services(settings)
     try:
-        datawaeve_cli: DataWeaveCLI = DataWeaveCLI(ingestion_service=build_ingestion_service(settings))
+        datawaeve_cli: DataWeaveCLI = DataWeaveCLI(ingestion_service=knowledge.ingestion)
         datawaeve_cli.load_pdf_sources(pdf_paths=args.pdf) if args.pdf else []
         datawaeve_cli.load_wikipedia_sources(wikipedia_urls=args.wikipedia) if args.wikipedia else []
-        datawaeve_cli.process_sources(collection_name=collection_name)
+        datawaeve_cli.process_sources(knowledge_space_id=args.session)
     except ConnectionError as e:
         _fail(f"Connection error: {e}")
     except RuntimeError as e:
         if "already accessed by another instance" in str(e):
             _fail(
                 "Qdrant local storage is already in use by another running process "
-                "(e.g. chatterpy_app.py or chatterpy_gui.py). Stop it first, then retry this command - "
+                "(e.g. the chatterpy CLI or the Streamlit GUI). Stop it first, then retry this command - "
                 "local Qdrant only allows one process to access its storage folder at a time."
             )
         else:
             _fail(f"An unexpected error occurred: {e}")
     except Exception as e:
         _fail(f"An unexpected error occurred: {e}")
+    finally:
+        knowledge.retrieval.close()
 
 
 def _fail(message: str) -> None:

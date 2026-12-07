@@ -70,7 +70,7 @@ configuration file, set `CHATTERPY_CONFIG` to its path.
 To ChatterPy in GUI mode run the following command:
 
 ```
-uv run streamlit run src/chatterpy/chatterpy_gui.py
+uv run streamlit run src/chatterpy/interfaces/streamlit/app.py
 ```
 
 ### How to run the ChatterPy in Text mode

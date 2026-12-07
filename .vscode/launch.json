@@ -5,7 +5,7 @@
       "name": "Chatterpy CLI",
       "type": "debugpy",
       "request": "launch",
-      "module": "chatterpy.chatterpy_app",
+      "module": "chatterpy.interfaces.cli.app",
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "env": {

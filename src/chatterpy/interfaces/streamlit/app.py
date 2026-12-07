@@ -2,9 +2,10 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
-from chatterpy.bootstrap import build_chatbot, load_app_settings, start_logging
+from chatterpy.bootstrap import build_chat_services, load_app_settings, start_logging
 from chatterpy.core import AppSettings, LoggerManager
-from chatterpy.gui import ChatBotPage, Page
+from chatterpy.interfaces.streamlit.chatbot_page import ChatBotPage
+from chatterpy.interfaces.streamlit.page import Page
 
 # Load .env and the configuration file
 settings: AppSettings = load_app_settings()
@@ -42,7 +43,7 @@ class ChatBotApp:
 
     # Runs the TrainingApp and initializes the first page as ActivityOverviewPage.
     def run(self):
-        self.select_page(ChatBotPage(chatbot_factory=lambda: build_chatbot(settings)))
+        self.select_page(ChatBotPage(services_factory=lambda: build_chat_services(settings)))
 
     # Selects and renders the current page based on user navigation logic.
     def select_page(self, page: Page):

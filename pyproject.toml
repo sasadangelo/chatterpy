@@ -42,8 +42,8 @@ dev = [
 ]
 
 [project.scripts]
-chatterpy = "chatterpy.chatterpy_app:main"
-datawaeve = "chatterpy.datawaeve_app:main"
+chatterpy = "chatterpy.interfaces.cli.app:main"
+datawaeve = "chatterpy.interfaces.datawaeve.app:main"
 
 [build-system]
 build-backend = "hatchling.build"
@@ -70,57 +70,72 @@ known-first-party = ["chatterpy"]
 root_package = "chatterpy"
 
 [[tool.importlinter.contracts]]
-name = "Entry points are not imported by the rest of the code"
+name = "Interfaces are entry points: nothing imports them"
 type = "forbidden"
 source_modules = [
-  "chatterpy.chatbot",
+  "chatterpy.conversation",
   "chatterpy.core",
   "chatterpy.databases",
   "chatterpy.datasources",
-  "chatterpy.datawaeve",
   "chatterpy.embeddings",
+  "chatterpy.knowledge",
   "chatterpy.memory",
   "chatterpy.protocols",
-  "chatterpy.rag",
 ]
-forbidden_modules = [
-  "chatterpy.chatterpy_app",
-  "chatterpy.chatterpy_gui",
-  "chatterpy.datawaeve_app",
-  "chatterpy.gui",
-]
+forbidden_modules = ["chatterpy.interfaces"]
 
 [[tool.importlinter.contracts]]
-name = "Only the entry points use the composition root"
+name = "Only the interfaces use the composition root"
 type = "forbidden"
 source_modules = [
-  "chatterpy.chatbot",
+  "chatterpy.conversation",
   "chatterpy.core",
   "chatterpy.databases",
   "chatterpy.datasources",
-  "chatterpy.datawaeve",
   "chatterpy.embeddings",
-  "chatterpy.gui",
+  "chatterpy.knowledge",
   "chatterpy.memory",
   "chatterpy.protocols",
-  "chatterpy.rag",
 ]
 forbidden_modules = ["chatterpy.bootstrap"]
+
+[[tool.importlinter.contracts]]
+name = "Conversation reaches Knowledge only through its RetrievalPort"
+type = "forbidden"
+source_modules = ["chatterpy.conversation"]
+forbidden_modules = ["chatterpy.knowledge", "chatterpy.databases", "chatterpy.datasources", "chatterpy.embeddings"]
+
+[[tool.importlinter.contracts]]
+name = "Knowledge does not depend on Conversation"
+type = "forbidden"
+source_modules = ["chatterpy.knowledge"]
+forbidden_modules = ["chatterpy.conversation"]
+
+[[tool.importlinter.contracts]]
+name = "Conversation layers: application -> ports -> domain"
+type = "layers"
+containers = ["chatterpy.conversation"]
+layers = ["application", "ports", "domain"]
+
+[[tool.importlinter.contracts]]
+name = "Knowledge layers: application -> domain"
+type = "layers"
+containers = ["chatterpy.knowledge"]
+layers = ["application", "domain"]
 
 [[tool.importlinter.contracts]]
 name = "core depends on no other Chatterpy package"
 type = "forbidden"
 source_modules = ["chatterpy.core"]
 forbidden_modules = [
-  "chatterpy.chatbot",
+  "chatterpy.conversation",
   "chatterpy.databases",
   "chatterpy.datasources",
-  "chatterpy.datawaeve",
   "chatterpy.embeddings",
-  "chatterpy.gui",
+  "chatterpy.interfaces",
+  "chatterpy.knowledge",
   "chatterpy.memory",
   "chatterpy.protocols",
-  "chatterpy.rag",
 ]
 
 [tool.pytest.ini_options]

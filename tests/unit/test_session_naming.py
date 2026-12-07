@@ -6,7 +6,7 @@
 
 import uuid
 
-from chatterpy.chatbot.session import Session
+from chatterpy.conversation.domain.session import Session
 from chatterpy.memory.memory import BufferMemoryStrategy
 
 

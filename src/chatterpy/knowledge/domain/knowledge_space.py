@@ -122,6 +122,3 @@ class KnowledgeSpace:
             f"collection={self._vector_collection_name}, "
             f"provider={self._embedding_provider}, model={self._embedding_model})"
         )
-
-
-# Made with Bob

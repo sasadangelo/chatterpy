@@ -8,7 +8,7 @@ from chatterpy.core import LoggerManager
 from chatterpy.datasources.data_source import Source
 from chatterpy.datasources.pdf_source import PDFSource
 from chatterpy.datasources.wikipedia_source import WikipediaSource, is_valid_wikipedia_url
-from chatterpy.datawaeve.ingestion_service import IngestionService
+from chatterpy.knowledge.application.ingestion_service import IngestionService
 
 
 # DataWaeve CLI class
@@ -18,15 +18,16 @@ class DataWeaveCLI:
         self._ingestion_service: IngestionService = ingestion_service
         self.sources: list[Source] = []
 
-    def process_sources(self, collection_name: str | None = None) -> None:
+    def process_sources(self, knowledge_space_id: str) -> None:
         """
-        Chunk and store all loaded sources into the given Qdrant collection.
+        Chunk and store all loaded sources into a session's knowledge space.
 
         Args:
-            collection_name: The target session's knowledge space collection.
-                            If not provided, falls back to the default collection from config.
+            knowledge_space_id: The target session's knowledge space (its ID is the session ID)
         """
-        total_chunks: int = self._ingestion_service.ingest(sources=self.sources, collection_name=collection_name)
+        total_chunks: int = self._ingestion_service.ingest_sources(
+            knowledge_space_id=knowledge_space_id, sources=self.sources
+        )
         print(f"Stored {total_chunks} chunks.")
 
     def load_pdf_sources(self, pdf_paths) -> None:

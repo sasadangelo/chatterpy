@@ -5,7 +5,7 @@
 import re
 import uuid
 
-from chatterpy.chatbot.conversation import Conversation
+from chatterpy.conversation.domain.conversation import Conversation
 from chatterpy.core import LoggerManager
 from chatterpy.memory import BaseChatMemoryStrategy
 

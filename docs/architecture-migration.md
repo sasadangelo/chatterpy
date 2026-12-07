@@ -57,7 +57,7 @@ for later, because it needs users (step 4). Each sub-step is one commit.
 
 - Move all packages under `src/chatterpy/` and switch imports to `chatterpy.…`. The package is installed by
   `uv sync`; the applications run from the project root (`uv run chatterpy`, `uv run datawaeve`, Streamlit on
-  `src/chatterpy/chatterpy_gui.py`), with `config.yaml` and `.env` in the root.
+  `src/chatterpy/interfaces/streamlit/app.py` since 0.3), with `config.yaml` and `.env` in the root.
 - Remove `torch` and `llama_cpp_python` from `pyproject.toml`; leave `fastapi` until step 3, or remove it now and add it
   back then.
 - Replace black, isort, flake8 and pyupgrade with ruff in pre-commit (see the [tech stack](tech-stack.md)); run mypy
@@ -80,13 +80,21 @@ for later, because it needs users (step 4). Each sub-step is one commit.
 
 ### 0.3 — Split `ChatBOT` and DataWaeve
 
-- `conversation/application/session_service.py`: create, switch, delete, list, clear (today's façade methods).
+- `conversation/domain/`: `Session` and `Conversation`, moved.
+- `conversation/application/session_service.py`: today's `SessionManager` merged with the session methods of
+  `ChatBOT` (create, switch, delete, list, clear).
 - `conversation/application/answering_service.py`: today's `get_answer`.
 - `knowledge/application/ingestion_service.py`: today's `IngestionService`, plus `ingest_pdf` and `ingest_wikipedia`
   from `ChatBOT`. It accepts file content and a name, so temporary files become an adapter detail.
-- `knowledge/application/retrieval_service.py`: today's `RAG`, plus the per-knowledge-space cache that is in `ChatBOT`.
+- `knowledge/application/retrieval_service.py`: today's `RAG`, plus the per-knowledge-space cache that is in `ChatBOT`,
+  and the knowledge spaces that `SessionManager` kept. It implements the `RetrievalPort`
+  (`conversation/ports/retrieval.py`) through which `SessionService` creates a session's knowledge space and
+  `AnsweringService` retrieves context.
+- `knowledge/domain/`: `KnowledgeSpace`, moved.
 - `interfaces/datawaeve/`: the DataWaeve CLI (argument parsing and printing only).
 - `interfaces/cli/` and `interfaces/streamlit/`: today's `chatterpy_app.py` and `gui/`, now calling the services.
+  Uploads from the chat call `IngestionService` directly, so Conversation no longer deals with ingestion.
+- `memory/`, `protocols/`, `embeddings/`, `databases/` and `datasources/` stay in place until 0.4–0.6 move them.
 
 **Done when:** `ChatBOT` no longer exists, and `conversation` imports from `knowledge` only through a `RetrievalPort`.
 
