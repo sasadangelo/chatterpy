@@ -9,6 +9,11 @@ a Chat API and a RAG API, used by a ChatGPT-style web frontend and by command-li
 target architecture of that platform. How to get there from today's code is in the
 [migration plan](../architecture-migration.md).
 
+Chatterpy is also the step toward [Golem](https://github.com/sasadangelo/golem-control-plane), the agentic platform that remains at the end: its Chat API follows
+Golem's conversation contract, so the two share their clients (ADR-013), its Knowledge context is designed to
+become Golem's RAG service (ADR-014), and its Identity context to be extracted as a package that Golem and other
+projects reuse (ADR-015).
+
 ## Requirements Summary
 
 | Requirement       | Value                                                                                                            |
@@ -63,14 +68,14 @@ migration extends it rather than replacing it.
 ```mermaid
 flowchart LR
     subgraph Clients
-        WEB["Web frontend<br/>(ChatGPT-style)"]
-        CLI["Chat CLI"]
+        WEB["Web client<br/>(shared with Golem)"]
+        CLI["golem CLI"]
         DW["DataWaeve CLI"]
         ST["Streamlit<br/>(transitional)"]
     end
 
     subgraph Backend["Chatterpy backend (one process)"]
-        API["API adapter<br/>FastAPI, SSE, auth"]
+        API["API adapter<br/>FastAPI, WebSocket, auth"]
         CONV[conversation]
         KNOW[knowledge]
         GATE[model_gateway]
@@ -84,8 +89,8 @@ flowchart LR
         WIKI[Wikipedia]
     end
 
-    WEB -->|HTTPS| API
-    CLI -->|HTTPS| API
+    WEB -->|HTTPS, WebSocket| API
+    CLI -->|HTTPS, WebSocket| API
     DW -->|HTTPS| API
     ST -.->|in-process| CONV
     ST -.->|in-process| KNOW
@@ -107,7 +112,7 @@ flowchart LR
 
 | Document                                       | What it contains                                                   |
 | ---------------------------------------------- | ------------------------------------------------------------------ |
-| [Decisions](decisions.md)                      | The architecture decision records (ADR-001 to ADR-012)             |
+| [Decisions](decisions.md)                      | The architecture decision records (ADR-001 to ADR-015)             |
 | [Layer map](layer-map.md)                      | Folder structure, layer responsibilities, ports, dependency rules  |
 | [Migration plan](../architecture-migration.md) | From today's code to this architecture, step by step               |
 | [Tech stack](../tech-stack.md)                 | The libraries and tools of each layer, and the step that adds them |
@@ -121,7 +126,8 @@ This architecture changed two points of the [domain design](../domain-design/REA
 
 ## Change Log
 
-| Version | Date       | Change                                                                  |
-| ------- | ---------- | ----------------------------------------------------------------------- |
-| 0.1     | 2026-12-05 | Initial target architecture: hexagonal, by component, API-first backend |
-| 0.2     | 2026-12-07 | Naming: ports end in `Port`, adapters in `Adapter`                      |
+| Version | Date       | Change                                                                                                                                                              |
+| ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.1     | 2026-12-05 | Initial target architecture: hexagonal, by component, API-first backend                                                                                             |
+| 0.2     | 2026-12-07 | Naming: ports end in `Port`, adapters in `Adapter`                                                                                                                  |
+| 0.3     | 2026-12-07 | Golem alignment: Chat API follows Golem's contract over WebSocket (ADR-013); Knowledge designed to become a Golem service (ADR-014); Identity extractable (ADR-015) |

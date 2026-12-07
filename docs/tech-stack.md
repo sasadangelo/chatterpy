@@ -11,13 +11,13 @@ introduces each one.
 
 ## System Profile
 
-| Attribute            | Value                                                                                      |
-| -------------------- | ------------------------------------------------------------------------------------------ |
-| System type          | REST API with SSE streaming, plus a single-page web frontend and CLI clients               |
-| Language             | Python 3.12 (backend, CLI clients; `>=3.11,<3.13`); TypeScript 5 (web frontend)            |
-| Architecture pattern | Hexagonal modular monolith, by bounded context ([architecture](architecture/README.md))    |
-| Deployment target    | One backend process; local with uv today, Docker Compose from step 3; Ollama native on Mac |
-| Concurrency model    | Synchronous services and endpoints; asynchronous code only if load requires it             |
+| Attribute            | Value                                                                                        |
+| -------------------- | -------------------------------------------------------------------------------------------- |
+| System type          | REST API with WebSocket chat (Golem's contract), a web client shared with Golem, CLI clients |
+| Language             | Python 3.12 (backend, CLI clients; `>=3.11,<3.13`); TypeScript 5 (web frontend)              |
+| Architecture pattern | Hexagonal modular monolith, by bounded context ([architecture](architecture/README.md))      |
+| Deployment target    | One backend process; local with uv today, Docker Compose from step 3; Ollama native on Mac   |
+| Concurrency model    | Synchronous services and endpoints; asynchronous code only if load requires it               |
 
 ## Stack Decisions
 
@@ -26,35 +26,35 @@ when its migration step adds it.
 
 ### Backend
 
-| Component             | Choice                                | Version  | Step  | Rationale                                                                                                                                  |
-| --------------------- | ------------------------------------- | -------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Package manager       | uv                                    | current  | today | Already in use; one lock file, fast installs.                                                                                              |
-| API framework         | FastAPI + Uvicorn                     | 0.128    | 3     | ADR-002. OpenAPI generated from the code, Pydantic validation, dependency injection for the composition root, `StreamingResponse` for SSE. |
-| Validation, settings  | Pydantic v2, pydantic-settings        | 2.12     | today | Already used for `config.yaml` and `.env`; FastAPI uses the same models for request and response schemas.                                  |
-| LLM framework         | LangChain (core, Ollama, OpenAI, IBM) | 1.2      | today | Already used. Confined to Model Gateway and Knowledge adapters (ADR-007), so it can be replaced without touching the domain.               |
-| Vector store          | Qdrant (`qdrant-client`, local mode)  | 1.16     | today | Already used. Server mode, the same adapter with a URL, when the backend runs in Docker or with several workers (ADR-011).                 |
-| Document sources      | pypdf, Wikipedia-API                  | 6.5, 0.8 | today | Already used by the PDF and Wikipedia sources.                                                                                             |
-| ORM / data access     | SQLAlchemy 2.x (sync, typed ORM)      | 2.0      | 1     | Repository adapters for SQLite now and PostgreSQL later with the same code (ADR-009). Synchronous, to match the services.                  |
-| Database              | SQLite, then PostgreSQL               | —        | 1, 4+ | Roadmap: SQLite for the tutorial and local use; PostgreSQL when multi-user. Driver `psycopg` 3 at that point.                              |
-| Schema migrations     | Alembic                               | 1.x      | 1     | SQLAlchemy's migration tool; the schema changes in steps 2 and 4 must not lose saved sessions.                                             |
-| Password hashing      | pwdlib with Argon2                    | —        | 4     | Argon2 is the current recommendation for password storage; pwdlib is the library FastAPI's documentation uses.                             |
-| Authentication tokens | PyJWT                                 | 2.x      | 4     | Signed, short-lived access tokens. The CLI sends them as a bearer header; the web frontend keeps them in an HttpOnly cookie.               |
-| Logging               | loguru                                | 0.7      | today | Already used through `core/log.py`.                                                                                                        |
-| Background ingestion  | FastAPI background tasks              | —        | 3     | ADR-012: enough for one process. A job queue is not part of the stack yet.                                                                 |
-| Transitional UI       | Streamlit                             | 1.52     | today | ADR-003: kept in-process until the web frontend covers it, then removed with its dependency.                                               |
+| Component             | Choice                                | Version  | Step  | Rationale                                                                                                                                             |
+| --------------------- | ------------------------------------- | -------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Package manager       | uv                                    | current  | today | Already in use; one lock file, fast installs.                                                                                                         |
+| API framework         | FastAPI + Uvicorn                     | 0.128    | 3     | ADR-002. OpenAPI generated from the code, Pydantic validation, dependency injection for the composition root, WebSocket endpoints for chat streaming. |
+| Validation, settings  | Pydantic v2, pydantic-settings        | 2.12     | today | Already used for `config.yaml` and `.env`; FastAPI uses the same models for request and response schemas.                                             |
+| LLM framework         | LangChain (core, Ollama, OpenAI, IBM) | 1.2      | today | Already used. Confined to Model Gateway and Knowledge adapters (ADR-007), so it can be replaced without touching the domain.                          |
+| Vector store          | Qdrant (`qdrant-client`, local mode)  | 1.16     | today | Already used. Server mode, the same adapter with a URL, when the backend runs in Docker or with several workers (ADR-011).                            |
+| Document sources      | pypdf, Wikipedia-API                  | 6.5, 0.8 | today | Already used by the PDF and Wikipedia sources.                                                                                                        |
+| ORM / data access     | SQLAlchemy 2.x (sync, typed ORM)      | 2.0      | 1     | Repository adapters for SQLite now and PostgreSQL later with the same code (ADR-009). Synchronous, to match the services.                             |
+| Database              | SQLite, then PostgreSQL               | —        | 1, 4+ | Roadmap: SQLite for the tutorial and local use; PostgreSQL when multi-user. Driver `psycopg` 3 at that point.                                         |
+| Schema migrations     | Alembic                               | 1.x      | 1     | SQLAlchemy's migration tool; the schema changes in steps 2 and 4 must not lose saved sessions.                                                        |
+| Password hashing      | pwdlib with Argon2                    | —        | 4     | Argon2 is the current recommendation for password storage; pwdlib is the library FastAPI's documentation uses.                                        |
+| Authentication tokens | PyJWT                                 | 2.x      | 4     | Signed, short-lived access tokens. The CLI sends them as a bearer header; the web frontend keeps them in an HttpOnly cookie.                          |
+| Logging               | loguru                                | 0.7      | today | Already used through `core/log.py`.                                                                                                                   |
+| Background ingestion  | FastAPI background tasks              | —        | 3     | ADR-012: enough for one process. A job queue is not part of the stack yet.                                                                            |
+| Transitional UI       | Streamlit                             | 1.52     | today | ADR-003: kept in-process until the web frontend covers it, then removed with its dependency.                                                          |
 
 ### Clients
 
-| Component              | Choice                                            | Version | Step | Rationale                                                                                                                                          |
-| ---------------------- | ------------------------------------------------- | ------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CLI framework          | Typer                                             | 0.x     | 3    | Type-annotated commands for the chat CLI and DataWaeve when they become API clients; replaces `argparse` and the hand-written menu.                |
-| HTTP client            | httpx + httpx-sse                                 | 0.28    | 3    | Synchronous client with streaming; `httpx-sse` reads the answer stream. The same httpx is used by FastAPI's `TestClient`.                          |
-| Web frontend           | React + Vite + TypeScript                         | —       | 5    | A static single-page app is all the ChatGPT-style UI needs; the backend is already FastAPI, so server-side rendering (Next.js) would duplicate it. |
-| UI components, styling | shadcn/ui + Tailwind CSS                          | —       | 5    | Accessible components copied into the project, not a runtime dependency; quick to build the sidebar, chat area, composer and settings panel.       |
-| Server state           | TanStack Query                                    | —       | 5    | Caching and refreshing of sessions, messages and source status (polling of ingestion jobs).                                                        |
-| Answer streaming       | `fetch` with a stream reader (fetch-event-source) | —       | 5    | "Send message" is a POST, which the browser's `EventSource` cannot do; `@microsoft/fetch-event-source` parses SSE from a POST response.            |
-| Markdown rendering     | react-markdown                                    | —       | 5    | Model answers are Markdown (lists, code blocks).                                                                                                   |
-| Frontend package mgr   | npm                                               | —       | 5    | Ships with Node; nothing in the project needs pnpm workspaces.                                                                                     |
+| Component              | Choice                    | Version | Step | Rationale                                                                                                                                                                                              |
+| ---------------------- | ------------------------- | ------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| CLI framework          | Typer                     | 0.x     | 3    | Type-annotated commands for DataWaeve when it becomes an API client; replaces `argparse`. The chat CLI is replaced by the `golem` CLI (ADR-013).                                                       |
+| HTTP client            | httpx                     | 0.28    | 3    | Synchronous client for the RAG API. The same httpx is used by FastAPI's `TestClient`.                                                                                                                  |
+| Web frontend           | React + Vite + TypeScript | —       | 5    | In its own repository, shared with Golem (ADR-013). A static single-page app is all the ChatGPT-style UI needs; the backend is already FastAPI, so server-side rendering (Next.js) would duplicate it. |
+| UI components, styling | shadcn/ui + Tailwind CSS  | —       | 5    | Accessible components copied into the project, not a runtime dependency; quick to build the sidebar, chat area, composer and settings panel.                                                           |
+| Server state           | TanStack Query            | —       | 5    | Caching and refreshing of sessions, messages and source status (polling of ingestion jobs).                                                                                                            |
+| Answer streaming       | Browser WebSocket API     | —       | 5    | Golem's chat contract streams over a WebSocket (ADR-013); browsers support it natively, no library needed.                                                                                             |
+| Markdown rendering     | react-markdown            | —       | 5    | Model answers are Markdown (lists, code blocks).                                                                                                                                                       |
+| Frontend package mgr   | npm                       | —       | 5    | Ships with Node; nothing in the project needs pnpm workspaces.                                                                                                                                         |
 
 ### Quality and delivery
 
@@ -111,6 +111,7 @@ when its migration step adds it.
 
 ## Change Log
 
-| Version | Date       | Change                 |
-| ------- | ---------- | ---------------------- |
-| 0.1     | 2026-12-07 | Initial stack decision |
+| Version | Date       | Change                                                             |
+| ------- | ---------- | ------------------------------------------------------------------ |
+| 0.1     | 2026-12-07 | Initial stack decision                                             |
+| 0.2     | 2026-12-07 | WebSocket instead of SSE; chat clients shared with Golem (ADR-013) |

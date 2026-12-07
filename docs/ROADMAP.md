@@ -2,6 +2,20 @@
 
 This document describes a gradual evolution path for Chatterpy, starting from the chatbot built in the [LangChain tutorials](https://github.com/sasadangelo/langchain-tutorials) (Chatterpy 0.1.0), moving from a local experimental project to a more serious and extensible conversational platform.
 
+## Chatterpy and Golem
+
+Chatterpy is where a chatbot and its RAG are built from scratch and understood. The system that remains at the end is
+[Golem](https://github.com/sasadangelo/golem-control-plane), an agentic platform: a Golem agent without skills is a chatbot, so Golem does everything Chatterpy
+does, and more. Two choices follow:
+
+- Chatterpy's Chat API follows Golem's conversation contract, so the `golem` CLI and one web client work with both
+  systems ([ADR-013](architecture/decisions.md#adr-013--the-chat-api-follows-golems-conversation-contract)).
+- Chatterpy's Knowledge context is designed to become Golem's RAG service, which Golem does not have yet
+  ([ADR-014](architecture/decisions.md#adr-014--knowledge-is-designed-to-become-a-golem-platform-service)).
+- Chatterpy's Identity context (users, login, ownership) is self-contained, so that it can be extracted as a package
+  and reused by Golem and by other projects
+  ([ADR-015](architecture/decisions.md#adr-015--identity-is-self-contained-ready-to-be-extracted-and-reused)).
+
 ## Current State
 
 The project already supports important concepts:
@@ -157,12 +171,12 @@ Recommended backend capabilities:
 
 #### Chat API
 
-- list sessions
-- create session
-- rename session
-- delete session
-- list messages
-- send message
+The same contract as Golem's conversations, with Chatterpy as the agent `chatterpy`:
+
+- agent status
+- create, list and delete conversations (a conversation is a session)
+- chat over a WebSocket, with the answer streamed fragment by fragment
+- rename a conversation and list its messages, proposed to Golem as extensions of the contract
 
 #### RAG API
 
@@ -179,8 +193,8 @@ Suggested technology:
 
 At that point:
 
-- the current Streamlit UI can progressively become an API client
-- the CLI can also become a client of the same APIs
+- the `golem` CLI replaces Chatterpy's chat CLI
+- DataWaeve becomes a client of the RAG API
 - chat logic and ingestion logic become reusable across interfaces
 
 ### 4. Add local registered users
@@ -199,6 +213,9 @@ Initial features:
 - login
 - password hashing
 - session cookie or token-based authentication
+
+Authentication is needed by every project, Golem included, so it is built as a self-contained package: no other part
+of Chatterpy is imported by it, the others know a user only by an ID, and it brings its own FastAPI router.
 
 ### 5. Add authorization and tenancy
 
@@ -231,7 +248,19 @@ Target direction:
 - settings panel
 - knowledge management page for uploads and indexing
 
+The web client lives in its own repository and is shared with Golem: it speaks the same contract to both systems.
+
 This avoids rebuilding the UI multiple times while the backend is still changing.
+
+### 7. Move Knowledge and Identity to Golem
+
+Golem needs a RAG and users, and Chatterpy's Knowledge and Identity contexts provide them:
+
+- extract the Knowledge context into a service next to the Golem Control Plane, with Qdrant in server mode
+- add an MCP server so that Golem agents can search knowledge spaces as a tool (agentic RAG)
+- keep the REST RAG API for the web client and DataWaeve
+- connect Chatterpy to the same service
+- move Identity to its own repository as a package used by Chatterpy, the knowledge service and Golem
 
 ## Proposed Lesson Sequence
 
@@ -269,9 +298,9 @@ Chatterpy 0.3.0 is an intermediate release with the documents and the first half
 ### Lesson 15 — Backend APIs
 
 - introduce FastAPI
-- add chat endpoints
-- add RAG ingestion endpoints
-- progressively decouple UI from backend logic
+- chat endpoints that follow Golem's conversation contract, with WebSocket streaming
+- RAG ingestion endpoints, with background ingestion jobs
+- chat from the `golem` CLI; DataWaeve as an API client
 
 ### Lesson 16 — Registered users
 
@@ -287,11 +316,19 @@ Chatterpy 0.3.0 is an intermediate release with the documents and the first half
 
 ### Lesson 18 — New UX
 
-- ChatGPT/OpenWebUI-style interface
+- ChatGPT/OpenWebUI-style interface, shared with Golem
 - sessions/conversations sidebar
 - knowledge management view
 - settings editor
 - upload from browser
+
+### Lesson 19 — Knowledge and Identity move to Golem: from a RAG pipeline to an agentic RAG
+
+- the Knowledge context becomes a Golem service
+- an MCP interface for agents next to the REST API
+- a Golem agent decides when to search, and with which query
+- Chatterpy and Golem share the same knowledge spaces
+- Identity becomes a package shared by Chatterpy and Golem
 
 ## Notes on Naming
 
@@ -335,6 +372,8 @@ Recommended priority:
 4. backend APIs
 5. registered users
 6. authorization and tenancy
-7. modern UX
+7. modern UX, shared with Golem
+8. Knowledge and Identity moved to Golem
 
-This order gives the project a clean path from tutorial code to a more serious chatbot platform.
+This order gives the project a clean path from tutorial code to a more serious chatbot platform, and hands its RAG
+to Golem at the end.

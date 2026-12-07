@@ -43,7 +43,8 @@ flowchart LR
     S1 --> S2["Step 2<br/>Per-session settings<br/>Lesson 14"]
     S2 --> S3["Step 3<br/>FastAPI backend<br/>Lesson 15"]
     S3 --> S4["Step 4<br/>Identity and ownership<br/>Lessons 16-17"]
-    S4 --> S5["Step 5<br/>Web frontend,<br/>Streamlit removed<br/>Lesson 18"]
+    S4 --> S5["Step 5<br/>Web client shared with Golem,<br/>Streamlit removed<br/>Lesson 18"]
+    S5 --> S6["Step 6<br/>Knowledge and Identity<br/>move to Golem<br/>Lesson 19"]
 ```
 
 ## Step 0 — Restructure without changing behaviour (Lesson 12)
@@ -181,34 +182,63 @@ limitation 1 is closed.
 
 ## Step 3 — FastAPI backend (Lesson 15)
 
-- `interfaces/api/`: Chat API (list, create, rename, delete sessions; list messages; send message with SSE streaming)
-  and RAG API (knowledge spaces, upload documents, ingest URLs, list and delete sources). Designed first with
-  `/api-design`.
+- `interfaces/api/`: the Chat API follows Golem's conversation contract
+  ([ADR-013](architecture/decisions.md#adr-013--the-chat-api-follows-golems-conversation-contract)): Chatterpy is the
+  agent `chatterpy`, with its status, its conversations (create, list, delete) and the chat WebSocket
+  (`/chat/chatterpy?conversation_id=…`, text in, one fragment per frame, `[DONE]`). Renaming a conversation and listing
+  its messages are proposed to Golem as extensions of the contract, then implemented in both.
+- RAG API, Chatterpy's own: knowledge spaces, upload documents, ingest URLs, list and delete sources. Designed with
+  `/api-design` so that it can become the REST interface of the Golem knowledge service unchanged (ADR-014).
 - Ingestion as background jobs with source status `pending`, `ready`, `failed` (ADR-012).
-- `clients/cli/`: the chat CLI and DataWaeve rewritten as HTTP clients with Typer and httpx. DataWaeve no longer opens Qdrant, which removes
-  known limitations 2 and 3.
+- `clients/cli/`: DataWaeve rewritten as an HTTP client of the RAG API with Typer and httpx. DataWaeve no longer opens
+  Qdrant, which removes known limitations 2 and 3. The chat CLI is replaced by the `golem` CLI.
 - Streamlit stays in-process (ADR-003).
 - Docker Compose for the backend and Qdrant server; Ollama stays native on the host.
 
-**Done when:** every feature of the CLI and DataWaeve works through the API, and API contract tests pass.
+**Done when:** `golem chat --id chatterpy` and the `golem conv` commands work against Chatterpy, DataWaeve works through
+the RAG API, and API contract tests pass.
 
 ## Step 4 — Identity and ownership (Lessons 16–17)
 
-- `identity` context: registration, login, password hashing (pwdlib, Argon2), token issuing (PyJWT).
-- Sessions, knowledge spaces and sources get an owner; application services check it on every operation.
-- The API requires authentication; the CLI clients log in.
+- `identity` context: registration, login, password hashing (pwdlib, Argon2), token issuing and checking (PyJWT).
+  Built to be extracted and reused by Golem and other projects
+  ([ADR-015](architecture/decisions.md#adr-015--identity-is-self-contained-ready-to-be-extracted-and-reused)): its own
+  ports, adapters, settings and tables; a FastAPI router and a "current user" dependency as its inbound adapter; an
+  import-linter contract so that it imports no other context and no context imports it.
+- Sessions, knowledge spaces and sources get an owner ID; application services check it on every operation.
+- The API requires authentication; DataWaeve logs in.
+
+Knowledge isolation is the part that moves to Golem with the knowledge service (ADR-014): retrieved documents there
+reach agents that can act, so it must hold without relying on the client.
 
 **Done when:** a user cannot see or change another user's sessions, knowledge spaces or sources, as shown by unit
-tests on the services and API tests.
+tests on the services and API tests; a test mounts the `identity` router in an empty FastAPI app, with no other
+Chatterpy module, and registers and logs in a user.
 
-## Step 5 — Web frontend; Streamlit removed (Lesson 18)
+## Step 5 — Web client shared with Golem; Streamlit removed (Lesson 18)
 
-- `clients/web/`: ChatGPT-style frontend with session sidebar, chat area with streaming, composer, settings panel and
-  knowledge management page, in React, Vite and TypeScript ([tech stack](tech-stack.md)).
+- A ChatGPT-style web client in its own repository, used by Chatterpy and Golem through the same contract (ADR-013):
+  conversation sidebar, chat area with streaming, composer, settings panel and knowledge management page, in React,
+  Vite and TypeScript ([tech stack](tech-stack.md)). It shows Golem's richer events (tools, skills, tasks) when it
+  talks to Golem, and only messages when it talks to Chatterpy.
 - When it covers every Streamlit feature, delete `interfaces/streamlit/` and the Streamlit dependency.
 
 **Done when:** all user job stories in the [requirements](requirements/job-stories.md) are possible from the web
-frontend.
+client.
+
+## Step 6 — Knowledge and Identity move to Golem (Lesson 19)
+
+- Extract the `knowledge` context into a service next to the [Golem Control Plane](https://github.com/sasadangelo/golem-control-plane), with Qdrant in server
+  mode ([ADR-014](architecture/decisions.md#adr-014--knowledge-is-designed-to-become-a-golem-platform-service)).
+- Add an MCP server interface for agents (search a knowledge space, list its sources) next to the REST RAG API.
+- Golem agents add the service to `mcp_servers` in their `config.yaml`: retrieval becomes a tool the agent calls when
+  it needs it (agentic RAG), instead of a search before every answer.
+- Chatterpy uses the service through its `RetrievalPort`, with an HTTP adapter in place of the in-process one.
+- `identity` moves to its own repository as an installable package (ADR-015); Chatterpy, the knowledge service and
+  the Golem Control Plane use it, so all three accept the same users and tokens.
+
+**Done when:** a Golem agent answers from a knowledge space filled with DataWaeve, Chatterpy still answers from the
+same service, and the same user token is accepted by all three.
 
 ## File Mapping
 
@@ -232,7 +262,7 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | `datasources/{pdf,wikipedia}_source.py`          | `knowledge/adapters/{pdf,wikipedia}_source_loader.py`                                                                               | 0.4    |
 | `datawaeve/ingestion_service.py`                 | `knowledge/application/ingestion_service.py`                                                                                        | 0.3    |
 | `datawaeve/datawaeve_cli.py`, `datawaeve_app.py` | `interfaces/datawaeve/`, then `clients/cli/`                                                                                        | 0.3, 3 |
-| `chatterpy_app.py`                               | `interfaces/cli/`, then `clients/cli/`                                                                                              | 0.3, 3 |
+| `chatterpy_app.py`                               | `interfaces/cli/`, then replaced by the `golem` CLI                                                                                 | 0.3, 3 |
 | `chatterpy_gui.py`, `gui/`                       | `interfaces/streamlit/`, removed in step 5                                                                                          | 0.3, 5 |
 | `core/config.py`, `core/log.py`                  | `core/` (no import-time settings instance), `bootstrap.py`                                                                          | 0.2    |
 | `config.yaml`                                    | project root, path overridable with `CHATTERPY_CONFIG`                                                                              | 0.2    |
@@ -249,10 +279,11 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 
 ## Change Log
 
-| Version | Date       | Change                                                                                                                                           |
-| ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0.1     | 2026-12-05 | Initial migration plan                                                                                                                           |
-| 0.2     | 2026-12-07 | Tools from the tech stack added to the steps                                                                                                     |
-| 0.3     | 2026-12-07 | Step 0 reaches the domain model too: new sub-step 0.7 (Session aggregate, selection in the interfaces, knowledge space deleted with its session) |
-| 0.4     | 2026-12-07 | Lessons renumbered: step 0 is lesson 12 (release 0.4.0; 0.3.0 is intermediate), steps 1–5 are lessons 13–18                                      |
-| 0.5     | 2026-12-07 | Step 0.4 done; ports end in `Port`, adapters in `Adapter`; `memory/` moves in 0.6, not 0.3                                                       |
+| Version | Date       | Change                                                                                                                                                       |
+| ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.1     | 2026-12-05 | Initial migration plan                                                                                                                                       |
+| 0.2     | 2026-12-07 | Tools from the tech stack added to the steps                                                                                                                 |
+| 0.3     | 2026-12-07 | Step 0 reaches the domain model too: new sub-step 0.7 (Session aggregate, selection in the interfaces, knowledge space deleted with its session)             |
+| 0.4     | 2026-12-07 | Lessons renumbered: step 0 is lesson 12 (release 0.4.0; 0.3.0 is intermediate), steps 1–5 are lessons 13–18                                                  |
+| 0.5     | 2026-12-07 | Step 0.4 done; ports end in `Port`, adapters in `Adapter`; `memory/` moves in 0.6, not 0.3                                                                   |
+| 0.6     | 2026-12-07 | Golem alignment: Chat API follows Golem's contract (step 3), shared web client (step 5), new step 6: Knowledge and Identity move to Golem (ADR-014, ADR-015) |

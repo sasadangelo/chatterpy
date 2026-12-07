@@ -29,19 +29,21 @@ chatterpy/
 │   │   ├── ports/                     # UserRepositoryPort, PasswordHasherPort, TokenIssuerPort
 │   │   └── adapters/
 │   ├── interfaces/                    # inbound adapters
-│   │   ├── api/                       # FastAPI: routers, schemas, SSE streaming, auth dependencies
+│   │   ├── api/                       # FastAPI: routers, schemas, WebSocket chat, auth
 │   │   └── streamlit/                 # transitional in-process UI (ADR-003)
 │   ├── core/                          # config.py (settings model), log.py
 │   └── bootstrap.py                   # composition root (ADR-005)
 ├── clients/
-│   ├── cli/                           # chat CLI and DataWaeve, HTTP clients of the API
-│   └── web/                           # ChatGPT-style frontend (technology chosen with /framework)
+│   └── cli/                           # DataWaeve, HTTP client of the RAG API
 ├── tests/
 │   ├── unit/                          # domain and application services with fakes
 │   ├── integration/                   # adapters against real SQLite, Qdrant, Ollama
 │   └── api/                           # HTTP contract tests on the FastAPI app
 └── config.yaml                        # application defaults
 ```
+
+The chat clients are not in this repository: the `golem` CLI and the web client are shared with Golem
+([ADR-013](decisions.md#adr-013--the-chat-api-follows-golems-conversation-contract)).
 
 ## Layer Responsibilities
 
@@ -51,7 +53,7 @@ chatterpy/
 | `<context>/ports`       | Interfaces (Protocols or ABCs) the context needs from the outside world, and those it offers to other contexts. | Own `domain`                                                         |
 | `<context>/application` | Use cases: orchestrate domain objects and ports, check ownership, define transactions.                          | Own `domain` and `ports`; other contexts' `ports`                    |
 | `<context>/adapters`    | Implement ports with real technology: SQLite, Qdrant, LangChain, Wikipedia, HTTP.                               | Own `ports` and `domain`; third-party libraries                      |
-| `interfaces/api`        | HTTP: request validation, authentication, mapping to application services, SSE, error handling.                 | Application services; FastAPI; Pydantic                              |
+| `interfaces/api`        | HTTP: request validation, authentication, mapping to application services, WebSocket chat, error handling.      | Application services; FastAPI; Pydantic                              |
 | `interfaces/streamlit`  | Transitional UI calling application services in-process.                                                        | Application services; Streamlit                                      |
 | `core`                  | Settings model and logging setup.                                                                               | Third-party libraries                                                |
 | `bootstrap.py`          | Reads configuration, builds adapters and services, hands them to the interfaces.                                | Everything                                                           |
@@ -85,6 +87,8 @@ A port's name ends in `Port`; an adapter's name ends in `Adapter` and starts wit
 4. Only `adapters` import LangChain, Qdrant, SQLAlchemy/sqlite3, Wikipedia-API or pypdf.
 5. Only `bootstrap.py` builds concrete adapters.
 6. `clients/` never import backend code.
+7. `identity` imports no other context and no context imports it: the others know a user only by an owner ID
+   ([ADR-015](decisions.md#adr-015--identity-is-self-contained-ready-to-be-extracted-and-reused)).
 
 These rules can be checked automatically with `import-linter` contracts in the pre-commit configuration.
 
@@ -93,14 +97,14 @@ These rules can be checked automatically with `import-linter` contracts in the p
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Web as Web frontend
+    participant Web as Web client
     participant API as interfaces/api
     participant Ans as AnsweringService
     participant Repo as SessionRepositoryPort
     participant Ret as RetrievalService
     participant Fac as ChatModelFactoryPort
 
-    Web->>API: POST /sessions/{id}/messages (token)
+    Web->>API: WS /chat/chatterpy?conversation_id={id}: text (token)
     API->>API: authenticate user
     API->>Ans: ask(user, session id, text)
     Ans->>Repo: load session
@@ -113,8 +117,8 @@ sequenceDiagram
     Fac-->>Ans: model
     loop answer fragments
         Ans-->>API: fragment
-        API-->>Web: SSE event
+        API-->>Web: text frame
     end
     Ans->>Repo: save question and answer
-    API-->>Web: SSE end
+    API-->>Web: [DONE]
 ```

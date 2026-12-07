@@ -17,8 +17,9 @@ Each decision records the context, the choice and its consequences. Status is **
 
 - **Context:** the roadmap introduces a Chat API and a RAG API, a new web frontend, and turns the CLI and DataWaeve into
   clients.
-- **Decision:** the backend exposes REST endpoints with FastAPI, in the `interfaces/api` inbound adapter. The web
-  frontend, the chat CLI and DataWaeve are clients of that API and live under `clients/`. They contain no domain logic.
+- **Decision:** the backend exposes REST endpoints with FastAPI, in the `interfaces/api` inbound adapter. Clients
+  contain no domain logic. The chat clients are shared with Golem (ADR-013): the `golem` CLI and a web client in its
+  own repository. DataWaeve is a client of the RAG API and lives under `clients/cli`.
 - **Consequences:** chat logic and ingestion are written once. Clients can be rewritten freely. The API contract becomes
   the main compatibility surface and is designed with `/api-design`.
 
@@ -70,6 +71,9 @@ Each decision records the context, the choice and its consequences. Status is **
 
 ## ADR-008 — Answers are streamed over Server-Sent Events
 
+**Status:** Superseded by [ADR-013](#adr-013--the-chat-api-follows-golems-conversation-contract): answers are streamed
+over a WebSocket, as in Golem.
+
 - **Context:** both today's interfaces and the target frontend show the answer while it is generated.
 - **Decision:** the answering service returns an iterator of text fragments and records the full answer at the end. The
   API exposes it as a Server-Sent Events stream on "send message".
@@ -89,7 +93,9 @@ Each decision records the context, the choice and its consequences. Status is **
 - **Context:** roadmap steps 4 and 5 add registered users and per-user isolation.
 - **Decision:** `identity` owns users, credentials and authentication. The API adapter authenticates each request and
   passes the user ID to the application services, which check ownership of sessions, knowledge spaces and sources.
-- **Consequences:** sessions and knowledge spaces gain an owner. Authorization rules are testable without HTTP.
+- **Consequences:** sessions and knowledge spaces gain an owner. Authorization rules are testable without HTTP. The
+  context is built to be extracted and reused by Golem
+  ([ADR-015](#adr-015--identity-is-self-contained-ready-to-be-extracted-and-reused)).
 
 ## ADR-011 — The vector store is a port; the backend is its only user
 
@@ -106,3 +112,60 @@ Each decision records the context, the choice and its consequences. Status is **
   process it in a background task that sets `ready` or `failed`. Clients poll or list sources to follow progress.
 - **Consequences:** the `sources.status` column of the roadmap is used from the start. The first implementation can use
   FastAPI background tasks; a job queue is not needed yet.
+
+## ADR-013 — The Chat API follows Golem's conversation contract
+
+- **Context:** [Golem](https://github.com/sasadangelo/golem-control-plane) is the agentic platform that will remain at the end of the learning path. Without
+  skills, a Golem agent is a chatbot, so Golem does everything Chatterpy does. Golem already has a CLI and will have a
+  web client. Two different chat contracts would need two sets of clients.
+- **Decision:** Chatterpy exposes the chat part of the Golem Control Plane API, as one agent with the fixed ID
+  `chatterpy`:
+
+  - `GET /agents/chatterpy/status`, always `running`;
+  - `POST` and `GET /agents/chatterpy/conversations`, `DELETE /agents/chatterpy/conversations/{conversation_id}`;
+  - `WS /chat/chatterpy?conversation_id=…`: the client sends the message as text; the server sends one answer fragment
+    per frame, then `[DONE]`, or `[ERROR] …` on failure.
+
+  An API conversation is a Session of the domain; the name changes only at the API boundary. Golem owns the contract:
+  what Chatterpy needs and Golem lacks (rename a conversation, list its messages, sources cited in an answer) is
+  proposed to Golem first, then implemented in both.
+
+- **Consequences:** the `golem` CLI chats with Chatterpy unchanged, and one web client serves both systems. Streaming
+  uses a WebSocket instead of Server-Sent Events (ADR-008 superseded). Plain-text frames carry no metadata, so citing
+  sources needs a structured event format agreed with Golem. The RAG API stays Chatterpy's own until Knowledge becomes
+  a Golem service (ADR-014).
+
+## ADR-014 — Knowledge is designed to become a Golem platform service
+
+- **Context:** Golem has no RAG and will need one. Its agents run in sandboxes with a time to live, so documents cannot
+  be stored inside them, and several agents should be able to share a knowledge space.
+- **Decision:** Chatterpy's Knowledge context is the RAG that moves to Golem. While it lives in Chatterpy it keeps
+  three properties: it does not depend on Conversation (an import-linter contract), knowledge spaces are addressed only
+  by ID and record their embedding provider and model, and its RAG API stands on its own. At the end of the roadmap it
+  is extracted into a service next to the Golem Control Plane, with Qdrant in server mode: an MCP server for agents
+  (search, list sources) and the REST RAG API for clients and DataWaeve.
+- **Consequences:** in Golem retrieval becomes agentic: the agent decides when to search and with which query, instead
+  of a search before every answer. Isolation between owners (ADR-010) is enforced by the service, because the
+  retrieved documents reach agents that can act. The Knowledge features built in Chatterpy (source status, source
+  list, citations) are the ones the service needs.
+
+## ADR-015 — Identity is self-contained, ready to be extracted and reused
+
+- **Context:** authentication and authorization are needed by every project: Golem (its Control Plane and the
+  knowledge service of ADR-014) will need the same users, login and ownership rules. Writing them again in each project
+  duplicates the code where mistakes cost the most.
+- **Decision:** `identity` is built in Chatterpy as a package that can leave it unchanged:
+  - it imports no other context, and no context imports it: the others know a user only as an owner ID (an
+    import-linter contract);
+  - its outbound dependencies are its own ports: `UserRepositoryPort` (SQLite adapter, own tables and migrations),
+    `PasswordHasherPort` (pwdlib with Argon2), `TokenIssuerPort` and `TokenVerifierPort` (PyJWT); its settings are a
+    section of their own;
+  - it brings its inbound adapter for FastAPI: a router (register, login, current user) and a dependency that returns
+    the authenticated user ID. The Golem Control Plane is a FastAPI service too, so it can mount both as they are;
+  - authorization is split: identity answers "who is calling" (and later roles); "only the owner can read or change
+    this" stays in each context's application services, which compare the caller with the owner ID they store;
+  - tokens are standard JWTs (`sub`, `exp`) checked through `TokenVerifierPort`, so an external identity provider
+    (OpenID Connect, for example Keycloak) can later replace the built-in login without changing other contexts.
+- **Consequences:** once it works in Chatterpy, `identity` moves to its own repository as an installable package, used
+  by Chatterpy and Golem. Ownership checks are domain rules and are not shared; only the way the caller's ID reaches
+  them is. FastAPI is imported only by the inbound adapter, never by the identity domain or services.
