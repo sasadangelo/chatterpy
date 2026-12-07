@@ -55,12 +55,15 @@ for later, because it needs users (step 4). Each sub-step is one commit.
 
 ### 0.1 — Package, tests and dependencies
 
-- Move all packages under `src/chatterpy/` and switch imports to `chatterpy.…`. Run the applications with
-  `python -m` from the project root.
+- Move all packages under `src/chatterpy/` and switch imports to `chatterpy.…`. The package is installed by
+  `uv sync`; the applications run from the project root (`uv run chatterpy`, `uv run datawaeve`, Streamlit on
+  `src/chatterpy/chatterpy_gui.py`), with `config.yaml` and `.env` in the root.
 - Remove `torch` and `llama_cpp_python` from `pyproject.toml`; leave `fastapi` until step 3, or remove it now and add it
   back then.
-- Replace black, isort, flake8 and pyupgrade with ruff in pre-commit; add import-linter with the
-  [dependency rules](architecture/layer-map.md#dependency-rules) (see the [tech stack](tech-stack.md)).
+- Replace black, isort, flake8 and pyupgrade with ruff in pre-commit (see the [tech stack](tech-stack.md)); run mypy
+  on `src/` through uv. Add import-linter with the contracts that hold today (entry points are not imported, `core`
+  depends on no other package); each later sub-step adds the
+  [dependency rules](architecture/layer-map.md#dependency-rules) of the packages it creates.
 - Create `tests/unit/` and write characterisation tests for the pure logic that exists today: session naming, the
   memory strategies, Wikipedia URL validation, the knowledge space collection name.
 

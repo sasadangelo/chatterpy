@@ -1,12 +1,13 @@
 # Configure ChatterPy
 
-ChatterPy and Datawaeve CLI use the following [configuration file](https://github.com/sasadangelo/chatterpy/blob/main/src/config.yaml). Below is a description of the fields:
+ChatterPy and Datawaeve CLI use the following [configuration file](https://github.com/sasadangelo/chatterpy/blob/main/config.yaml). Below is a description of the fields:
 
 ## Configure ChatterPy
 
 ### Provider and Model Configuration
 
 These parameters configure the LLM provider (e.g., Ollama, LLamaCPP, WatsonX, OpenAI) and the model to use. The model name depends on the provider.
+
 ```
 protocol:
   name: "ollama"
@@ -20,6 +21,7 @@ protocol:
 ### Decoding Parameters
 
 Configure the decoding parameters of the model:
+
 ```
 protocol:
   ...
@@ -35,6 +37,7 @@ protocol:
 ### Logging
 
 Configure the logging:
+
 ```
 log:
   level: "INFO"
@@ -45,10 +48,10 @@ log:
   compression: "zip"
 ```
 
-
 ### System Message
 
 Configure the system message:
+
 ```
 system_message: |
   You are a helpful, respectful and honest assistant. Always answer as helpfully as possible, while being safe.
@@ -60,6 +63,7 @@ system_message: |
 ### Memory Strategy
 
 Choose the memory strategy: buffer, window, or summary. The `buffer` option allows the prompt to grow indefinitely, which can be problematic in the long term. The `window` strategy keeps only the last N messages in chat history, while the `summary` strategy creates a summary of the chat history.
+
 ```
 memory:
   # possible values: buffer, window or summary
@@ -68,9 +72,11 @@ memory:
   # chat_history: window
   # chat_history_window: 3 # only window
 ```
+
 ### Datawaeve Logging
 
 Configure the Datawaeve logging:
+
 ```
 datawave_log:
   level: "DEBUG"
@@ -84,7 +90,8 @@ datawave_log:
 ## RAG Parameters
 
 These parameters activate and configure the Retrieval-Augmented Generation (RAG) component. ChatterPy currently supports LLama3 with the Ollama provider for embedding and Qdrant in local mode as the vector store:
-```
+
+````
 rag:
   enabled: false
   top_k_chunks: 10
@@ -97,11 +104,12 @@ rag:
   embedding_vector_size: 4096
   # embedding_distance_function allowed values: Cosine, Euclid, Dot
   embedding_distance_function: Cosine```
-```
+````
 
 ### Provider-Specific Parameters
 
 WatsonX requires the following additional parameters:
+
 ```
 api_url: "https://<region>.ml.cloud.ibm.com"
 parameters:
@@ -109,22 +117,25 @@ parameters:
 ```
 
 Ollama requires these additional parameters:
+
 ```
 base_url: http://localhost:11434
 ```
 
 Open AI requires these additional parameters:
+
 ```
 base_url: "http://localhost:8000/v1"
 ```
 
 ## Set UP the Environment Variables
 
-WatsonX and ChatGPT providers requires the setting of the following environment variables. In both the cases copy the `env-sample` file in the `.env` file.
+WatsonX and ChatGPT providers requires the setting of the following environment variables. In both the cases copy the `.env_sample` file to `.env` in the project root.
 
 ### WatsonX Environment Variables
 
 You need to set the following environment variables:
+
 ```
 WATSONX_APIKEY="<your WatsonX API Key>"
 WATSONX_PROJECT_ID="<your WatsonX Project ID Here>"
@@ -133,6 +144,7 @@ WATSONX_PROJECT_ID="<your WatsonX Project ID Here>"
 ### ChatGPT Environment Variables
 
 You need to set the following environment variable:
+
 ```
 OPENAI_API_KEY="<your OpenAI API Key>"
 ```
