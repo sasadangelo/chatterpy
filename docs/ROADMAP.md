@@ -237,65 +237,54 @@ This avoids rebuilding the UI multiple times while the backend is still changing
 
 Released lessons: 1–10 in Chatterpy 0.1.0, 11–13 (sessions, multiple sessions, knowledge spaces) in 0.2.0.
 
-### Lesson 14 — From code to domain (Chatterpy 0.3.0)
+### Lesson 14 — From tutorial code to a designed platform (Chatterpy 0.4.0)
+
+Applies the methods of the Python articles on requirements, domain design and architecture to Chatterpy, and links
+to them instead of explaining them again:
 
 - requirements reverse-engineered from the existing code
-- the domain model: bounded contexts, aggregates, value objects
-- why the Workspace aggregate disappears and Session becomes an aggregate root
+- the domain model: why the Workspace aggregate disappears and Session becomes an aggregate root
+- the target architecture: hexagonal modular monolith by bounded context, stateless and API-first backend
+- the refactoring that brings the code there without changing its features (migration step 0): one package,
+  characterisation tests, a composition root, application services, ports and adapters, a domain message type
 
-### Lesson 15 — The target architecture (Chatterpy 0.3.0)
+Chatterpy 0.3.0 is an intermediate release with the documents and the first half of the refactoring.
 
-- hexagonal modular monolith organised by bounded context, compared with a layered architecture
-- stateless, API-first backend; architecture decision records
-- the migration plan
-
-### Lesson 16 — Refactoring, part 1 (Chatterpy 0.3.0)
-
-- one `chatterpy` package, ruff, characterisation tests before changing the code
-- a composition root instead of a global configuration
-- `ChatBOT` split into application services; the first port between two contexts
-
-### Lesson 17 — Refactoring, part 2 (Chatterpy 0.4.0)
-
-- ports and adapters for the vector store, document sources and models
-- a domain message type instead of LangChain's
-- Session as aggregate root; the selected session moves to the interfaces
-
-### Lesson 18 — Persistence with SQLite
+### Lesson 15 — Persistence with SQLite
 
 - introduce repositories
 - persist sessions and messages
 - persist knowledge spaces and sources
 - restore data on startup
-- SQLite adapters for the repository ports introduced in lesson 17
+- SQLite adapters for the repository ports introduced in lesson 14
 - associate each session with a RAG space
 
-### Lesson 19 — Per-session settings
+### Lesson 16 — Per-session settings
 
 - move model/provider/temperature/system prompt into session settings
 - keep `config.yaml` as defaults
 - allow current CLI and UI to read and modify those settings
 
-### Lesson 20 — Backend APIs
+### Lesson 17 — Backend APIs
 
 - introduce FastAPI
 - add chat endpoints
 - add RAG ingestion endpoints
 - progressively decouple UI from backend logic
 
-### Lesson 21 — Registered users
+### Lesson 18 — Registered users
 
 - user registration
 - login
 - data ownership
 - protected APIs
 
-### Lesson 22 — Authorization and tenancy
+### Lesson 19 — Authorization and tenancy
 
 - enforce per-user isolation
 - prepare for roles and sharing models
 
-### Lesson 23 — New UX
+### Lesson 20 — New UX
 
 - ChatGPT/OpenWebUI-style interface
 - sessions/conversations sidebar
@@ -306,7 +295,7 @@ Released lessons: 1–10 in Chatterpy 0.1.0, 11–13 (sessions, multiple session
 ## Notes on Naming
 
 _Superseded by the [domain design](domain-design/README.md): `SessionManager` is replaced by a session
-repository and the application services in lessons 16–17. The notes below are kept for the record._
+repository and the application services in lesson 14. The notes below are kept for the record._
 
 At this stage, it is not necessary to remove `Session` or `SessionManager`.
 
