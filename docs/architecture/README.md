@@ -111,10 +111,9 @@ flowchart LR
 | [Layer map](layer-map.md)                      | Folder structure, layer responsibilities, ports, dependency rules |
 | [Migration plan](../architecture-migration.md) | From today's code to this architecture, step by step              |
 
-## Documents to Update
+## Impact on the Domain Design
 
-This architecture changes two points of the [domain design](../domain-design/README.md), to be applied with
-`/domain-design`:
+This architecture changed two points of the [domain design](../domain-design/README.md), applied in its version 0.2:
 
 - The Workspace aggregate leaves the backend; Session becomes an aggregate root, owned by a User (ADR-004, ADR-010).
 - Messages become a domain value object of their own instead of LangChain types (ADR-007).

@@ -2,40 +2,56 @@
 
 _Part of the [Chatterpy domain design](README.md)._
 
-## Workspace
+## Session
 
-- **Root:** `Workspace`
-- **Members:** `Session`, `Conversation`, `Message`, `SessionName`
+- **Root:** `Session`
+- **Members:** `Conversation`, `Message`
 - **Invariants:**
-  - _A workspace always has at least one session._ It is created with one, and deleting the last session is refused.
-  - _Exactly one session is current._ A new session becomes current; deleting the current session makes another one
-    current.
-  - _A session is named once._ Its name changes from the default only with its first non-empty message.
+  - _A session belongs to exactly one user._ Only its owner can read it, ask questions in it, rename, clear or delete
+    it.
+  - _A session is named once automatically._ Its name changes from the default only with its first non-empty message;
+    after that, only an explicit rename by its owner changes it. A name is at most 40 characters plus "...".
   - _A conversation belongs to one session._ Its messages are never sent to the model with another session's
     question.
-- **Commands:** CreateSession, SwitchSession, DeleteSession, ClearConversation, AskQuestion.
-- **References out:** each Session holds the `KnowledgeSpaceId` of its knowledge space, never the knowledge space
-  itself.
+  - _Only questions, answers and summaries are stored._ Retrieved context is used for one question and discarded.
+- **Commands:** CreateSession, RenameSession, DeleteSession, ClearConversation, AskQuestion.
+- **References out:** `ownerId` (User) and `knowledgeSpaceId` (KnowledgeSpace), never the objects themselves.
 
 ## KnowledgeSpace
 
 - **Root:** `KnowledgeSpace`
-- **Members:** `Chunk`
+- **Members:** none as domain objects; its chunks are kept in the vector store.
 - **Invariants:**
-  - _A knowledge space belongs to exactly one session_, and its ID is that session's ID.
+  - _A knowledge space belongs to exactly one session_, and its ID is that session's ID. Its owner is the session's
+    owner.
+  - _Only its owner can add documents to it or retrieve from it._
   - _Chunks are only added._ Ingestion never removes or replaces chunks.
   - _All chunks of a knowledge space are embedded with the same model and vector size_, the ones configured when its
     collection was created.
-- **Commands:** IngestSource, Retrieve.
-- **References in:** Session (by ID), DataWaeve (by the session ID given with `--session`).
+- **Commands:** IngestSource, Retrieve, DeleteKnowledgeSpace.
+- **References in:** Session (by ID).
+
+## User
+
+- **Root:** `User`
+- **Members:** none.
+- **Invariants:**
+  - _A username is unique._
+  - _A password is stored only as a hash._
+- **Commands:** RegisterUser, Authenticate.
+- **References in:** Session and KnowledgeSpace (by `ownerId`).
 
 ## Consistency Between Aggregates
 
-The two aggregates are created together in one step (`SessionManager.create_session`), but they are not kept
-consistent afterwards:
+- **Session and KnowledgeSpace are created together**, in one step, with the same ID and owner.
+- **Deleting a session deletes its knowledge space** as a reaction to `SessionDeleted`. The two aggregates are saved
+  separately, so for a short time the knowledge space can outlive its session; this eventual consistency is accepted.
 
-- Deleting a session does not delete its knowledge space.
-- DataWaeve can create a knowledge space for an ID that no session has.
+## Rules That Moved to the Clients
 
-Both cases leave knowledge spaces that nothing can reach. With persistence (roadmap step 1), a `SessionDeleted` event
-could trigger the removal of the knowledge space, giving eventual consistency.
+In Chatterpy 0.2.0 a Workspace aggregate (`SessionManager`) enforced two rules across all sessions. In the target
+architecture the backend is stateless, so they become client behaviour:
+
+- _A person always has at least one session_: a client creates one when the user's session list is empty.
+- _Exactly one session is selected_: the web frontend or the CLI remembers the selected session and sends its ID with
+  every request.

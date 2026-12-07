@@ -1,15 +1,17 @@
 # Domain Design — Chatterpy
 
-_Last updated: 2026-12-05_
+_Last updated: 2026-12-07_
 
 ## Overview
 
-Chatterpy lets one person hold several separate conversations (sessions) with a large language model, and ground the
+Chatterpy lets its users hold several separate conversations (sessions) with a large language model, and ground the
 answers of each session on its own documents. Its core operations are answering a question within a session, managing
-the sessions of a workspace, and adding documents (PDF files, Wikipedia pages) to a session's knowledge space.
+a user's sessions, and adding documents (PDF files, Wikipedia pages) to a session's knowledge space.
 
-This design describes the domain as it is implemented in Chatterpy 0.2.0. It is derived from the code and from the
-[requirements](../requirements/README.md); where the code and the model differ, the text says so.
+This design describes the domain model of the [target architecture](../architecture/README.md): a stateless backend
+serving many users through an API. It was first derived from the Chatterpy 0.2.0 code and the
+[requirements](../requirements/README.md); the points where today's code still differs are listed in
+[Differences from Chatterpy 0.2.0](#differences-from-chatterpy-020).
 
 ## Domain Model
 
@@ -17,61 +19,59 @@ This design describes the domain as it is implemented in Chatterpy 0.2.0. It is 
 classDiagram
     direction LR
 
-    namespace WorkspaceAggregate {
-        class Workspace {
+    namespace UserAggregate {
+        class User {
             <<Aggregate root>>
-            currentSessionId : SessionId
-            createSession() Session
-            switchSession(id)
-            deleteSession(id)
-            listSessions()
+            id : UUID
+            username : text
+            email : text
+            passwordHash : text
+            createdAt : timestamp
         }
+    }
+
+    namespace SessionAggregate {
         class Session {
-            <<Entity>>
-            id : SessionId
-            name : SessionName
-            knowledgeSpaceId : KnowledgeSpaceId
+            <<Aggregate root>>
+            id : UUID
+            ownerId : UUID
+            name : text, max 40 characters
+            knowledgeSpaceId : UUID
+            createdAt : timestamp
             nameFromFirstMessage(text)
+            rename(name)
         }
         class Conversation {
             <<Entity>>
+            systemMessage : text
             history : Message list
             add(message)
             clear()
-            messagesForModel() Message list
+            messagesForModel(context) Message list
         }
         class Message {
             <<Value object>>
-            role : Question / Answer / Context / Summary
+            role : user / assistant / context / summary
             content : text
-        }
-        class SessionName {
-            <<Value object>>
-            text : max 40 characters
+            metadata : map
+            createdAt : timestamp
         }
     }
 
     namespace KnowledgeSpaceAggregate {
         class KnowledgeSpace {
             <<Aggregate root>>
-            id : KnowledgeSpaceId
+            id : UUID
+            ownerId : UUID
             name : text
             collectionName : text
             embeddingModel : text
             createdAt : timestamp
-            store(chunks)
-            retrieve(question, k) RetrievedContext
-        }
-        class Chunk {
-            <<Value object>>
-            text : text
+            ingest(source)
+            retrieve(question, k) chunk list
         }
     }
 
-    class Instructions {
-        <<Value object>>
-        text : system message
-    }
     class MemoryPolicy {
         <<Value object>>
         kind : buffer / window / summary
@@ -79,28 +79,28 @@ classDiagram
     }
     class Source {
         <<Value object>>
-        PDF file or folder
-        Wikipedia page URL
-    }
-    class RetrievedContext {
-        <<Value object>>
-        chunks : Chunk list
+        kind : PDF file / PDF folder / Wikipedia page
+        location : path or URL
     }
 
-    Workspace "1" *-- "1..*" Session : contains
+    User ..> Session : owns, by ownerId
+    User ..> KnowledgeSpace : owns, by ownerId
     Session "1" *-- "1" Conversation : has
-    Session *-- SessionName
     Conversation "1" *-- "0..*" Message : history
-    Conversation --> Instructions : starts with
     Conversation --> MemoryPolicy : trimmed by
-    Session ..> KnowledgeSpace : by ID, same value as SessionId
-    KnowledgeSpace "1" *-- "0..*" Chunk : stores
-    Source ..> Chunk : ingested as
-    KnowledgeSpace ..> RetrievedContext : returns
+    Session ..> KnowledgeSpace : by ID, same value as Session id
+    Source ..> KnowledgeSpace : ingested into, as chunks
 ```
 
 Solid diamonds are containment inside an aggregate. Dotted arrows cross an aggregate boundary or show what a value
-object is turned into. The two aggregates refer to each other only by ID.
+object is turned into. The three aggregates refer to each other only by ID.
+
+Chunks, the session name, the system message and the IDs are plain attributes (text, UUID), not value objects: see
+design decision 12.
+
+There is no "current session" in the model: which session a person is looking at is state of the client (web
+frontend, CLI), and every request names its session explicitly
+([ADR-004](../architecture/decisions.md#adr-004--the-backend-is-stateless-the-current-session-belongs-to-the-client)).
 
 ## Contents
 
@@ -108,26 +108,27 @@ object is turned into. The two aggregates refer to each other only by ID.
 | --------------------------------------------- | ------------------------------------------------------------------- |
 | [Ubiquitous language](ubiquitous-language.md) | The glossary: one term per concept, synonyms and homonyms to avoid  |
 | [Entities and value objects](entities.md)     | Each concept, its attributes, lifecycle and where it is in the code |
-| [Aggregates](aggregates.md)                   | The two aggregates and the invariants they enforce                  |
+| [Aggregates](aggregates.md)                   | The three aggregates and the invariants they enforce                |
 | [Domain events](events.md)                    | What happens in the domain, and the answer flow as a sequence       |
-| [Bounded contexts](bounded-contexts.md)       | The three contexts and the context map                              |
+| [Bounded contexts](bounded-contexts.md)       | The four contexts and the context map                               |
 
 ## Summary
 
 | Item             | Count |
 | ---------------- | ----- |
-| Bounded contexts | 3     |
-| Aggregates       | 2     |
+| Bounded contexts | 4     |
+| Aggregates       | 3     |
 | Entities         | 4     |
-| Value objects    | 10    |
+| Value objects    | 5     |
 | Domain services  | 6     |
-| Domain events    | 12    |
+| Domain events    | 11    |
 
 ## Design Decisions
 
-1. **The Workspace is an aggregate root.** The rules "there is always at least one session" and "exactly one session is
-   current" span all sessions, so the object that holds all sessions must enforce them. In the code this is
-   `SessionManager`; the domain calls it Workspace. A workspace lives as long as the CLI process or the browser tab.
+1. **Session is an aggregate root, owned by a User.** Each session is loaded, changed and saved on its own, by its
+   owner. The rules that spanned all sessions in 0.2.0 ("at least one session", "exactly one is current") describe
+   what a person sees, so they move to the clients: a client creates a session when the list is empty and remembers
+   which one is selected. Replaces the Workspace aggregate of version 0.1 of this design.
 2. **KnowledgeSpace is a separate aggregate.** It has a different lifecycle (its chunks stay on disk after the process
    ends) and DataWaeve changes it without loading any session. Session refers to it by ID only.
 3. **The knowledge space ID equals the session ID.** This lets any process, DataWaeve included, find a session's
@@ -135,28 +136,56 @@ object is turned into. The two aggregates refer to each other only by ID.
    Conversation and Knowledge contexts.
 4. **Conversation is an entity inside Session.** It has no identity of its own and is never addressed outside its
    session, but its history changes over time.
-5. **Messages are value objects, and the code uses LangChain's message types directly.** The Conversation context
-   conforms to LangChain's message model instead of defining its own.
-6. **Retrieved context is stored in the history as a message.** This is today's behaviour, and the cause of
-   [known limitation 1](../requirements/README.md#known-limitations). The model shows it as a `Context` message.
+5. **Message is a domain value object of its own.** It has a role (user, assistant, context, summary), content,
+   metadata and a creation time, so it can be persisted and tested without any framework. The Model Gateway converts
+   messages to and from LangChain's types
+   ([ADR-007](../architecture/decisions.md#adr-007--the-domain-has-its-own-message-type-langchain-stays-in-adapters)).
+6. **Retrieved context is not stored in the history.** It is passed to the model as a `context` message for the
+   current question only. This removes [known limitation 1](../requirements/README.md#known-limitations).
 7. **Domain events are implicit.** The code has no event mechanism; each event below corresponds to a state change
    and, today, only to a log line.
 8. **Access to models is a generic context behind an anti-corruption layer.** Provider differences (parameter names,
    authentication, URLs) are translated in the Model Gateway, so the other contexts are provider-independent.
-9. **Configuration is a global shared kernel.** All contexts read the same settings object, loaded once at start.
+9. **Configuration is read by the composition root only.** Contexts receive the settings they need instead of reading
+   a global object ([ADR-005](../architecture/decisions.md#adr-005--one-composition-root-no-global-configuration-in-the-contexts)).
+10. **Identity is a fourth bounded context.** It owns the User aggregate. Sessions and knowledge spaces record their
+    owner's ID, and every operation on them checks it
+    ([ADR-010](../architecture/decisions.md#adr-010--identity-is-a-fourth-bounded-context-ownership-is-checked-in-application-services)).
+11. **Deleting a session deletes its knowledge space.** The knowledge space reacts to `SessionDeleted`, which removes
+    the orphaned collections of 0.2.0 ([known limitation 4](../requirements/README.md#known-limitations)).
+12. **A value object only when it groups values or has variants.** Message, MemoryPolicy, Source, ModelSettings and
+    RetrievalSettings hold several values that only make sense together, so they are value objects. A single value
+    with a rule is a plain attribute, and the rule lives in the method of the root that sets it: the session name is
+    text, shortened by `Session.nameFromFirstMessage`; the IDs are UUIDs; a chunk is text; the system message is text.
+    Replaces the SessionName, Instructions, Chunk, RetrievedContext and ID value objects of version 0.2.
+
+## Differences from Chatterpy 0.2.0
+
+What today's code still does differently, and the [migration step](../architecture-migration.md) that aligns it.
+
+| Model                                          | Chatterpy 0.2.0                                                    | Migration step |
+| ---------------------------------------------- | ------------------------------------------------------------------ | -------------- |
+| Session is the aggregate root                  | `SessionManager` holds all sessions and the current one, in memory | 0.3, 1, 3      |
+| Sessions and knowledge spaces have an owner    | No users                                                           | 4              |
+| Message is a domain type                       | LangChain `HumanMessage`, `AIMessage`, `SystemMessage`             | 0.6            |
+| Retrieved context is not stored                | Stored in the history as a `SystemMessage` on every question       | 0.6            |
+| Deleting a session deletes its knowledge space | The collection stays on disk                                       | 1              |
+| Configuration passed by the composition root   | Global `chatterpy_config` read by 18 modules                       | 0.2            |
 
 ## Open Questions
 
-- When users arrive (roadmap step 4), does the Workspace become owned by a user, or does Session become the aggregate
-  root with the workspace rules moved to a service?
-- Should retrieved context become a value object attached to the answer, instead of a message in the history?
-- Should a KnowledgeSpace record which sources it contains, so it can list them and skip duplicates?
-- Should deleting a session also delete its knowledge space (a reaction to `SessionDeleted`)?
-- Should the session ID and the knowledge space ID be decoupled, so a knowledge space could be shared between
-  sessions?
+- Should a KnowledgeSpace record which sources it contains, so it can list them and skip duplicates? (The roadmap's
+  `sources` table suggests yes; to settle with `/db-design`.)
+- Should the session ID and the knowledge space ID be decoupled, so a knowledge space could be shared between sessions
+  or users (roadmap: shared spaces)?
+- Should the backend guarantee that a new user starts with one session, or leave it to the clients?
+- Where do per-session settings (provider, model, temperature, system prompt) live: in Session, or in a separate
+  value object owned by Conversation? (Roadmap step 2, ADR-006.)
 
 ## Change Log
 
-| Version | Date       | Change                                            |
-| ------- | ---------- | ------------------------------------------------- |
-| 0.1     | 2026-12-05 | Initial design, derived from Chatterpy 0.2.0 code |
+| Version | Date       | Change                                                                                                                                                                                                                                                                           |
+| ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.1     | 2026-12-05 | Initial design, derived from Chatterpy 0.2.0 code                                                                                                                                                                                                                                |
+| 0.2     | 2026-12-05 | Aligned with the target architecture: Workspace aggregate removed, Session becomes the root and is owned by a User; Identity context and User aggregate added; Message becomes a domain type; retrieved context no longer stored; deleting a session deletes its knowledge space |
+| 0.3     | 2026-12-07 | Value objects kept only where they group values or have variants (5 instead of 11); session name, IDs, chunks, system message become plain attributes                                                                                                                            |

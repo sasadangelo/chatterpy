@@ -2,78 +2,73 @@
 
 _Part of the [Chatterpy domain design](README.md)._
 
-Each concept lists the code that implements it today, so the model can be checked against `src/`.
+Each concept describes the target model and lists the code that implements it in Chatterpy 0.2.0, so the model can be
+checked against `src/`. Where they differ, see
+[Differences from Chatterpy 0.2.0](README.md#differences-from-chatterpy-020).
 
 ## Entities
 
-### Workspace
+### User
 
-- **Description:** all the sessions one person has open, and which one is current.
-- **Natural key:** none; it is identified by the process (CLI) or the browser tab (GUI) that holds it.
-- **Attributes:** sessions — the sessions, in creation order; currentSessionId — the session receiving questions and
-  documents.
-- **Lifecycle:** created with one session when the chatbot starts or a browser tab opens; lost when the process stops
-  or the tab closes.
-- **Code:** `chatbot/session_manager.py` → `SessionManager`, held by `ChatBOT` in `chatbot/chatbot.py`.
+- **Description:** a registered person who owns sessions and knowledge spaces.
+- **Natural key:** username.
+- **Attributes:** id — UUID; username; email (optional at first); passwordHash; createdAt.
+- **Lifecycle:** created by registration; authenticated at login; never deleted in the current scope.
+- **Code (0.2.0):** none; arrives with roadmap step 4.
 
 ### Session
 
-- **Description:** one conversation thread with its name and its knowledge space.
-- **Natural key:** none; identified by its SessionId.
-- **Attributes:** id — SessionId; name — SessionName; knowledgeSpaceId — the ID of its knowledge space (same value as
-  id); conversation — its Conversation.
-- **Lifecycle:** created by the Workspace (at start, or on request); named once, from the first message; becomes current
-  on creation or switch; deleted by the Workspace unless it is the last one.
-- **Code:** `chatbot/session.py` → `Session`.
+- **Description:** one conversation thread, owned by a user, with its name and its knowledge space.
+- **Natural key:** none; identified by its ID.
+- **Attributes:** id — UUID; ownerId — the owner's ID; name — text; knowledgeSpaceId — the ID of its knowledge space
+  (same value as id); conversation — its Conversation; createdAt.
+- **Name rule:** default "Nuova chat". `nameFromFirstMessage` sets it from the first non-empty message: whitespace
+  collapsed, cut at 40 characters plus "..." when shortened, trailing punctuation removed. `rename` sets it explicitly.
+- **Lifecycle:** created by its owner, together with its knowledge space; named once from the first message, or renamed
+  by its owner; deleted by its owner, which also deletes its knowledge space.
+- **Code (0.2.0):** `chatbot/session.py` → `Session`, with no owner; sessions are created, listed and deleted by
+  `chatbot/session_manager.py` → `SessionManager`, which also holds the current session.
 
 ### Conversation
 
 - **Description:** the history of one session and the way it is prepared for the model.
 - **Natural key:** none; it belongs to exactly one session.
-- **Attributes:** systemMessage — Instructions; history — list of Message; memoryPolicy — MemoryPolicy.
-- **Lifecycle:** created empty with its session; grows with each question, context and answer; emptied by "clear";
-  removed with its session.
-- **Code:** `chatbot/conversation.py` → `Conversation`; the memory policies are in `memory/memory.py`.
+- **Attributes:** systemMessage — text, the same for every session (`system_message` in `config.yaml`); history —
+  list of Message; memoryPolicy — MemoryPolicy.
+- **Lifecycle:** created empty with its session; grows with each question and answer; emptied by "clear"; removed
+  with its session. Retrieved context is not stored in it.
+- **Code (0.2.0):** `chatbot/conversation.py` → `Conversation`; the memory policies are in `memory/memory.py`. The
+  retrieved context is stored in the history.
 
 ### KnowledgeSpace
 
 - **Description:** the documents of one session, stored as chunks in the vector store.
-- **Natural key:** none; identified by KnowledgeSpaceId, equal to its session's ID.
-- **Attributes:** id; name (default "Knowledge Space" + first 8 characters of the ID); collectionName (derived from the
-  ID); embeddingProvider; embeddingModel; createdAt.
+- **Natural key:** none; identified by its ID, equal to its session's ID.
+- **Attributes:** id — UUID; ownerId — the owner of its session; name (default "Knowledge Space" + first 8 characters
+  of the ID); collectionName (derived from the ID); embeddingProvider; embeddingModel; createdAt. Its chunks (pieces of
+  document text, at most the configured number of tokens) are kept in the vector store, not as domain objects.
 - **Lifecycle:** created with its session; its collection is created in the vector store the first time the session
-  retrieves or ingests; receives chunks by ingestion; never deleted, not even when its session is.
-- **Code:** `rag/knowledge_space.py` → `KnowledgeSpace` (metadata only). Storing and retrieving chunks is done by
-  `rag/rag.py` → `RAG` and `databases/qdrant_db.py` → `QdrantDatabase`, opened on the knowledge space's collection.
+  retrieves or ingests; receives chunks by ingestion; deleted, with its collection, when its session is deleted.
+- **Code (0.2.0):** `rag/knowledge_space.py` → `KnowledgeSpace` (metadata only, no owner, never deleted). Storing and
+  retrieving chunks is done by `rag/rag.py` → `RAG` and `databases/qdrant_db.py` → `QdrantDatabase`, opened on the
+  knowledge space's collection.
 
 ## Value Objects
 
-### SessionId / KnowledgeSpaceId
-
-- **Description:** the unique identifier of a session, also used for its knowledge space.
-- **Attributes:** value — a UUID.
-- **Equality:** two IDs are equal when their UUIDs are equal.
-
-### SessionName
-
-- **Description:** the label of a session.
-- **Attributes:** text — at most 40 characters plus "..." when shortened; default "Nuova chat".
-- **Equality:** two names are equal when their text is equal.
-- **Rule:** derived from the first message: whitespace collapsed, cut at 40 characters, trailing punctuation removed.
+IDs (users, sessions, knowledge spaces), the session name, the system message and chunks are plain attributes, not
+value objects: see [design decision 12](README.md#design-decisions).
 
 ### Message
 
-- **Description:** one element of a conversation.
-- **Attributes:** role — Question, Answer, Context (retrieved context) or Summary; content — text.
-- **Equality:** two messages are equal when role and content are equal.
-- **Code:** LangChain's `HumanMessage` (Question), `AIMessage` (Answer) and `SystemMessage` (Context, Summary, and the
-  system message).
-
-### Instructions (system message)
-
-- **Description:** how the model must behave; the same for every session.
-- **Attributes:** text.
-- **Code:** `system_message` in `config.yaml`.
+- **Description:** one element of a conversation, or of the prompt built for the model.
+- **Attributes:** role — `user` (a question), `assistant` (an answer), `context` (retrieved context, for the current
+  question only, never stored) or `summary` (written by the summary memory strategy); content — text; metadata —
+  optional key-value data (for example the model that wrote an answer); createdAt.
+- **Equality:** two messages are equal when role, content, metadata and creation time are equal.
+- **Boundary:** a domain type with no framework dependency. The Model Gateway converts it to and from LangChain's
+  message types.
+- **Code (0.2.0):** LangChain's `HumanMessage` (user), `AIMessage` (assistant) and `SystemMessage` (context, summary,
+  and the system message) are used directly.
 
 ### MemoryPolicy
 
@@ -89,17 +84,6 @@ Each concept lists the code that implements it today, so the model can be checke
   edition taken from the URL.
 - **Equality:** same kind and location.
 - **Code:** `datasources/pdf_source.py` → `PDFSource`, `datasources/wikipedia_source.py` → `WikipediaSource`.
-
-### Chunk
-
-- **Description:** a piece of a document's text, the unit of storage and retrieval.
-- **Attributes:** text — at most the configured number of tokens.
-- **Equality:** same text. Two equal chunks can still be stored twice ([known limitation 5](../requirements/README.md#known-limitations)).
-
-### RetrievedContext
-
-- **Description:** the chunks closest to a question, given to the model.
-- **Attributes:** chunks — up to `top_k_chunks`, most similar first.
 
 ### ModelSettings
 
@@ -119,10 +103,10 @@ Each concept lists the code that implements it today, so the model can be checke
 
 Operations that do not belong to a single entity.
 
-| Service         | What it does                                                                                           | Code                                                   |
+| Service         | What it does                                                                                           | Code (0.2.0)                                           |
 | --------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
 | Answering       | Runs one question through retrieval, naming, memory policy and the chat model, and records the answer. | `ChatBOT.get_answer` in `chatbot/chatbot.py`           |
-| Retrieval       | Returns the RetrievedContext of a knowledge space for a question.                                      | `RAG.get_context` in `rag/rag.py`                      |
+| Retrieval       | Returns the chunks of a knowledge space closest to a question, most similar first.                     | `RAG.get_context` in `rag/rag.py`                      |
 | Ingestion       | Turns a Source into chunks and stores them in a knowledge space.                                       | `IngestionService` in `datawaeve/ingestion_service.py` |
 | Summarising     | Replaces the older part of a history with a summary written by the chat model.                         | `SummaryMemoryStrategy` in `memory/memory.py`          |
 | Chat model      | Generates an answer (streamed) or a complete reply from a list of messages.                            | `LLMProtocol` and its subclasses in `protocols/`       |

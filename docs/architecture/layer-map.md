@@ -11,12 +11,12 @@ creates each part.
 chatterpy/
 ├── src/chatterpy/
 │   ├── conversation/                  # bounded context: sessions, messages, answers
-│   │   ├── domain/                    # Session, Message, SessionName, SessionSettings, MemoryPolicy
+│   │   ├── domain/                    # Session, Message, SessionSettings, MemoryPolicy
 │   │   ├── application/               # SessionService, AnsweringService
 │   │   ├── ports/                     # SessionRepository, RetrievalPort
 │   │   └── adapters/                  # sqlite_session_repository, in_memory_session_repository
 │   ├── knowledge/                     # bounded context: knowledge spaces, sources, retrieval
-│   │   ├── domain/                    # KnowledgeSpace, Source, SourceStatus, Chunk
+│   │   ├── domain/                    # KnowledgeSpace, Source, SourceStatus
 │   │   ├── application/               # IngestionService, RetrievalService, SourceService
 │   │   ├── ports/                     # VectorStore, SourceLoader, KnowledgeSpaceRepository, SourceRepository
 │   │   └── adapters/                  # qdrant_vector_store, pdf_loader, wikipedia_loader, sqlite repositories
