@@ -5,10 +5,8 @@
 import os
 
 from chatterpy.core import LoggerManager
-from chatterpy.datasources.data_source import Source
-from chatterpy.datasources.pdf_source import PDFSource
-from chatterpy.datasources.wikipedia_source import WikipediaSource, is_valid_wikipedia_url
 from chatterpy.knowledge.application.ingestion_service import IngestionService
+from chatterpy.knowledge.domain.source import Source, SourceKind, is_valid_wikipedia_url
 
 
 # DataWaeve CLI class
@@ -33,11 +31,11 @@ class DataWeaveCLI:
     def load_pdf_sources(self, pdf_paths) -> None:
         for pdf_path in pdf_paths:
             if os.path.isfile(path=pdf_path) and pdf_path.endswith(".pdf"):
-                self.sources.append(PDFSource(path=pdf_path))
+                self.sources.append(Source(kind=SourceKind.PDF, location=pdf_path))
             elif os.path.isdir(s=pdf_path):
                 pdf_files = [f for f in os.listdir(pdf_path) if f.endswith(".pdf")]
                 if pdf_files:
-                    self.sources.append(PDFSource(path=pdf_path))
+                    self.sources.append(Source(kind=SourceKind.PDF, location=pdf_path))
                 else:
                     print(f"No PDF files found in directory: {pdf_path}")
             else:
@@ -46,6 +44,6 @@ class DataWeaveCLI:
     def load_wikipedia_sources(self, wikipedia_urls) -> None:
         for wikipedia_url in wikipedia_urls:
             if is_valid_wikipedia_url(url=wikipedia_url):
-                self.sources.append(WikipediaSource(source=wikipedia_url))
+                self.sources.append(Source(kind=SourceKind.WIKIPEDIA, location=wikipedia_url))
             else:
                 print(f"Invalid Wikipedia URL: {wikipedia_url}")

@@ -1,6 +1,6 @@
 # Architecture — Chatterpy
 
-_Last updated: 2026-12-05_
+_Last updated: 2026-12-07_
 
 ## Overview
 
@@ -124,3 +124,4 @@ This architecture changed two points of the [domain design](../domain-design/REA
 | Version | Date       | Change                                                                  |
 | ------- | ---------- | ----------------------------------------------------------------------- |
 | 0.1     | 2026-12-05 | Initial target architecture: hexagonal, by component, API-first backend |
+| 0.2     | 2026-12-07 | Naming: ports end in `Port`, adapters in `Adapter`                      |

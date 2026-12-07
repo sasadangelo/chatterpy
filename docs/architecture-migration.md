@@ -100,17 +100,28 @@ for later, because it needs users (step 4). Each sub-step is one commit.
 
 ### 0.4 — Knowledge ports
 
-- `knowledge/ports/vector_store.py`: `VectorStore` with create collection, add chunks, search and close.
-  `QdrantDatabase` becomes `adapters/qdrant_vector_store.py`, keeping the shared client logic.
-- `knowledge/ports/source_loader.py`: today's `Source`, moved; PDF and Wikipedia loaders move to `adapters/`.
-- In-memory `VectorStore` for tests; unit tests for ingestion and retrieval.
+Ports end in `Port`, adapters in `Adapter`, named after the technology they use (`QdrantVectorStoreAdapter`).
 
-**Done when:** `knowledge/application` imports no Qdrant or LangChain module.
+- `knowledge/ports/vector_store.py`: `VectorStorePort` with add chunks, search and close; a collection is created when
+  first used. `QdrantDatabase` becomes `adapters/qdrant_vector_store.py` (`QdrantVectorStoreAdapter`), keeping the
+  client shared by every adapter on the same folder.
+- `knowledge/domain/source.py`: `Source` (kind PDF or Wikipedia, location, uploaded content) and the Wikipedia URL
+  rule. `knowledge/ports/source_loader.py`: `SourceLoaderPort`, implemented by `PdfSourceLoaderAdapter` and
+  `WikipediaSourceLoaderAdapter`.
+- `knowledge/ports/text_splitter.py`: `TextSplitterPort`, implemented by `TokenTextSplitterAdapter`.
+- In-memory vector store, loader and splitter fakes for unit tests of ingestion and retrieval; integration tests for the
+  Qdrant and PDF adapters on temporary folders.
+- The Wikipedia adapter sends a user agent that names Chatterpy and its URL: Wikipedia refuses generic ones.
+- `rag.qdrant_collection` is no longer read: every knowledge space has its own collection. It stays in the settings
+  until the release of 0.4.0, so existing `config.yaml` files keep loading.
+
+**Done when:** `knowledge/application` imports no Qdrant or LangChain module (checked by import-linter).
 
 ### 0.5 — Model Gateway ports and the embeddings URL
 
-- `model_gateway/ports/`: `ChatModel` (invoke, stream) and `EmbeddingModel`, from today's `LLMProtocol` and
-  `EmbeddingProtocol`; providers move to `adapters/`.
+- `model_gateway/ports/`: `ChatModelPort` (invoke, stream) and `EmbeddingModelPort`, from today's `LLMProtocol` and
+  `EmbeddingProtocol`; providers move to `adapters/` (`OllamaChatModelAdapter`, `OpenAIChatModelAdapter`,
+  `WatsonxChatModelAdapter`, `OllamaEmbeddingModelAdapter`).
 - Add an embedding URL setting (`rag.embedding_api_url`, defaulting to the Ollama URL) and use it instead of
   `protocol.api_url`.
 
@@ -130,21 +141,22 @@ limitation 1 is closed.
 
 - `Session` becomes the aggregate root: it owns its name rule (`name_from_first_message`, `rename`) and its
   Conversation.
-- `conversation/ports/session_repository.py`: `SessionRepository` (add, get, list, delete), with an in-memory adapter.
+- `conversation/ports/session_repository.py`: `SessionRepositoryPort` (add, get, list, delete), with
+  `InMemorySessionRepositoryAdapter`.
   `SessionManager` disappears: its list of sessions becomes the repository, its "current session" moves to the
   interfaces.
 - `SessionService` takes a session ID in every operation; "switch" is removed. The chat CLI keeps the selected session
   in a variable, Streamlit in its session state. Each interface creates a session when the list is empty.
 - Deleting a session also deletes its knowledge space and its vector store collection (fixes
-  [known limitation 4](requirements/README.md#known-limitations)).
+  [known limitation 4](requirements/README.md#known-limitations)). `VectorStorePort` gains delete collection.
 
 **Done when:** no service holds a current session; the application services match the
 [domain design](domain-design/README.md) except for ownership; step 1 only has to add SQLite adapters.
 
 ## Step 1 — SQLite persistence (Lesson 13)
 
-- SQLite adapters (SQLAlchemy 2, schema managed by Alembic) for `SessionRepository`, from step 0.7, and for the new
-  `KnowledgeSpaceRepository` and `SourceRepository`.
+- SQLite adapters (SQLAlchemy 2, schema managed by Alembic) for `SessionRepositoryPort`, from step 0.7, and for the new
+  `KnowledgeSpaceRepositoryPort` and `SourceRepositoryPort`.
 - Persist sessions, messages, knowledge spaces and source metadata; restore them at start.
 - Record each ingested source with type, name, URI and status, so a session's documents can be listed, and duplicate
   ingestion can be detected (known limitations 5 and 6).
@@ -155,7 +167,7 @@ limitation 1 is closed.
 
 - `SessionSettings` value object: provider, model, temperature, system prompt, RAG enabled. `config.yaml` provides the
   defaults.
-- `ChatModelFactory` returns a chat model for the session's settings, cached by settings.
+- `ChatModelFactoryPort` returns a chat model for the session's settings, cached by settings.
 - CLI commands and Streamlit controls to read and change a session's settings.
 
 **Done when:** two sessions can use two different models in the same run.
@@ -199,7 +211,7 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | `chatbot/chatbot.py`                             | `conversation/application/{session_service,answering_service}.py`, `knowledge/application/{ingestion_service,retrieval_service}.py` | 0.3    |
 | `chatbot/session.py`                             | `conversation/domain/session.py`                                                                                                    | 0.3    |
-| `chatbot/session_manager.py`                     | `conversation/application/session_service.py`; `SessionRepository` in step 1                                                        | 0.3, 1 |
+| `chatbot/session_manager.py`                     | `conversation/application/session_service.py`; `SessionRepositoryPort` in step 0.7                                                  | 0.3, 1 |
 | `chatbot/conversation.py`                        | `conversation/domain/conversation.py`                                                                                               | 0.3    |
 | `memory/`                                        | `conversation/domain/memory_policy.py` (buffer, window); summary in `conversation/application`                                      | 0.3    |
 | `protocols/protocol.py`, `protocol_factory.py`   | `model_gateway/ports/chat_model.py`, `model_gateway/adapters/factory.py`                                                            | 0.5    |
@@ -209,8 +221,8 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | `rag/rag.py`                                     | `knowledge/application/retrieval_service.py`                                                                                        | 0.3    |
 | `databases/db.py`                                | `knowledge/ports/vector_store.py`                                                                                                   | 0.4    |
 | `databases/qdrant_db.py`                         | `knowledge/adapters/qdrant_vector_store.py`                                                                                         | 0.4    |
-| `datasources/data_source.py`                     | `knowledge/ports/source_loader.py`                                                                                                  | 0.4    |
-| `datasources/{pdf,wikipedia}_source.py`          | `knowledge/adapters/{pdf_loader,wikipedia_loader}.py`                                                                               | 0.4    |
+| `datasources/data_source.py`                     | `knowledge/domain/source.py`, `knowledge/ports/{source_loader,text_splitter}.py`                                                    | 0.4    |
+| `datasources/{pdf,wikipedia}_source.py`          | `knowledge/adapters/{pdf,wikipedia}_source_loader.py`                                                                               | 0.4    |
 | `datawaeve/ingestion_service.py`                 | `knowledge/application/ingestion_service.py`                                                                                        | 0.3    |
 | `datawaeve/datawaeve_cli.py`, `datawaeve_app.py` | `interfaces/datawaeve/`, then `clients/cli/`                                                                                        | 0.3, 3 |
 | `chatterpy_app.py`                               | `interfaces/cli/`, then `clients/cli/`                                                                                              | 0.3, 3 |
@@ -236,3 +248,4 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | 0.2     | 2026-12-07 | Tools from the tech stack added to the steps                                                                                                     |
 | 0.3     | 2026-12-07 | Step 0 reaches the domain model too: new sub-step 0.7 (Session aggregate, selection in the interfaces, knowledge space deleted with its session) |
 | 0.4     | 2026-12-07 | Lessons renumbered: step 0 is lesson 12 (release 0.4.0; 0.3.0 is intermediate), steps 1–5 are lessons 13–18                                      |
+| 0.5     | 2026-12-07 | Step 0.4 done; ports end in `Port`, adapters in `Adapter`                                                                                        |

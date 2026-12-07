@@ -19,10 +19,14 @@ from langchain_core.embeddings import Embeddings
 from chatterpy.conversation.application.answering_service import AnsweringService
 from chatterpy.conversation.application.session_service import SessionService
 from chatterpy.core import AppSettings, LogConfig, LoggerManager, load_settings, setup_logging
-from chatterpy.databases.qdrant_db import QdrantDatabase
 from chatterpy.embeddings import EmbeddingProtocolFactory
+from chatterpy.knowledge.adapters.pdf_source_loader import PdfSourceLoaderAdapter
+from chatterpy.knowledge.adapters.qdrant_vector_store import QdrantVectorStoreAdapter
+from chatterpy.knowledge.adapters.token_text_splitter import TokenTextSplitterAdapter
+from chatterpy.knowledge.adapters.wikipedia_source_loader import WikipediaSourceLoaderAdapter
 from chatterpy.knowledge.application.ingestion_service import IngestionService
 from chatterpy.knowledge.application.retrieval_service import RetrievalService
+from chatterpy.knowledge.domain.source import SourceKind
 from chatterpy.memory import BaseChatMemoryStrategy, MemoryFactory
 from chatterpy.protocols import LLMProtocol, LLMProtocolFactory
 
@@ -81,20 +85,25 @@ def _embeddings(settings: AppSettings) -> Embeddings:
 
 
 def build_knowledge_services(settings: AppSettings) -> KnowledgeServices:
-    """Retrieval and ingestion, sharing the open vector collections. Used by DataWaeve and by the chat."""
-
-    def open_collection(collection_name: str) -> QdrantDatabase:
-        return QdrantDatabase(embeddings=_embeddings(settings), config=settings.rag, collection_name=collection_name)
-
+    """Retrieval and ingestion, sharing one vector store. Used by DataWaeve and by the chat."""
+    vector_store = QdrantVectorStoreAdapter(
+        path=settings.rag.qdrant_path,
+        vector_size=settings.rag.embedding_vector_size,
+        distance=settings.rag.embedding_distance_function.value,
+        embeddings=lambda: _embeddings(settings),
+    )
     retrieval = RetrievalService(
         enabled=settings.rag.enabled,
         embedding_provider=settings.rag.embedding_protocol,
         embedding_model=settings.rag.embedding_model,
-        open_collection=open_collection,
+        vector_store=vector_store,
+        top_k_chunks=settings.rag.top_k_chunks,
     )
     ingestion = IngestionService(
-        chunk_size=settings.rag.document_chunk_size,
-        chunk_overlap=settings.rag.document_chunk_overlap,
+        loaders={SourceKind.PDF: PdfSourceLoaderAdapter(), SourceKind.WIKIPEDIA: WikipediaSourceLoaderAdapter()},
+        text_splitter=TokenTextSplitterAdapter(
+            chunk_size=settings.rag.document_chunk_size, chunk_overlap=settings.rag.document_chunk_overlap
+        ),
         knowledge_spaces=retrieval,
     )
     return KnowledgeServices(retrieval=retrieval, ingestion=ingestion)

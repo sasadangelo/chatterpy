@@ -13,20 +13,20 @@ chatterpy/
 │   ├── conversation/                  # bounded context: sessions, messages, answers
 │   │   ├── domain/                    # Session, Message, SessionSettings, MemoryPolicy
 │   │   ├── application/               # SessionService, AnsweringService
-│   │   ├── ports/                     # SessionRepository, RetrievalPort
-│   │   └── adapters/                  # sqlite_session_repository, in_memory_session_repository
+│   │   ├── ports/                     # SessionRepositoryPort, RetrievalPort
+│   │   └── adapters/                  # SQLite and in-memory session repository adapters
 │   ├── knowledge/                     # bounded context: knowledge spaces, sources, retrieval
 │   │   ├── domain/                    # KnowledgeSpace, Source, SourceStatus
 │   │   ├── application/               # IngestionService, RetrievalService, SourceService
-│   │   ├── ports/                     # VectorStore, SourceLoader, KnowledgeSpaceRepository, SourceRepository
-│   │   └── adapters/                  # qdrant_vector_store, pdf_loader, wikipedia_loader, sqlite repositories
+│   │   ├── ports/                     # VectorStorePort, SourceLoaderPort, TextSplitterPort, repository ports
+│   │   └── adapters/                  # QdrantVectorStoreAdapter, Pdf/WikipediaSourceLoaderAdapter, SQLite
 │   ├── model_gateway/                 # bounded context: chat and embedding models
-│   │   ├── ports/                     # ChatModel, ChatModelFactory, EmbeddingModel
-│   │   └── adapters/                  # ollama, openai, watsonx, ollama_embeddings
+│   │   ├── ports/                     # ChatModelPort, ChatModelFactoryPort, EmbeddingModelPort
+│   │   └── adapters/                  # Ollama/OpenAI/WatsonxChatModelAdapter, OllamaEmbeddingModelAdapter
 │   ├── identity/                      # bounded context: users and authentication (roadmap step 4)
 │   │   ├── domain/                    # User, Credentials
 │   │   ├── application/               # RegistrationService, AuthenticationService
-│   │   ├── ports/                     # UserRepository, PasswordHasher, TokenIssuer
+│   │   ├── ports/                     # UserRepositoryPort, PasswordHasherPort, TokenIssuerPort
 │   │   └── adapters/
 │   ├── interfaces/                    # inbound adapters
 │   │   ├── api/                       # FastAPI: routers, schemas, SSE streaming, auth dependencies
@@ -59,18 +59,22 @@ chatterpy/
 
 ## Ports per Context
 
-| Used by      | Port                            | Direction | Implemented by                              |
-| ------------ | ------------------------------- | --------- | ------------------------------------------- |
-| conversation | `SessionRepository`             | Outbound  | SQLite; in-memory (tests)                   |
-| conversation | `RetrievalPort`                 | Outbound  | `knowledge.application.RetrievalService`    |
-| conversation | `ChatModelFactory`              | Outbound  | `model_gateway` adapters                    |
-| knowledge    | `VectorStore`                   | Outbound  | Qdrant (local or server); in-memory (tests) |
-| knowledge    | `SourceLoader`                  | Outbound  | PDF loader, Wikipedia loader                |
-| knowledge    | `KnowledgeSpaceRepository`      | Outbound  | SQLite; in-memory (tests)                   |
-| knowledge    | `SourceRepository`              | Outbound  | SQLite; in-memory (tests)                   |
-| knowledge    | `EmbeddingModel`                | Outbound  | `model_gateway` Ollama embeddings adapter   |
-| identity     | `UserRepository`                | Outbound  | SQLite; in-memory (tests)                   |
-| identity     | `PasswordHasher`, `TokenIssuer` | Outbound  | Library adapters                            |
+A port's name ends in `Port`; an adapter's name ends in `Adapter` and starts with the technology it uses, so
+`QdrantVectorStoreAdapter` implements `VectorStorePort`.
+
+| Used by      | Port                                    | Direction | Implemented by                                                       |
+| ------------ | --------------------------------------- | --------- | -------------------------------------------------------------------- |
+| conversation | `SessionRepositoryPort`                 | Outbound  | SQLite adapter; `InMemorySessionRepositoryAdapter`                   |
+| conversation | `RetrievalPort`                         | Outbound  | `knowledge.application.RetrievalService`                             |
+| conversation | `ChatModelFactoryPort`                  | Outbound  | `model_gateway` adapters                                             |
+| knowledge    | `VectorStorePort`                       | Outbound  | `QdrantVectorStoreAdapter` (local or server); in-memory fake (tests) |
+| knowledge    | `SourceLoaderPort`                      | Outbound  | `PdfSourceLoaderAdapter`, `WikipediaSourceLoaderAdapter`             |
+| knowledge    | `TextSplitterPort`                      | Outbound  | `TokenTextSplitterAdapter`                                           |
+| knowledge    | `KnowledgeSpaceRepositoryPort`          | Outbound  | SQLite adapter; in-memory (tests)                                    |
+| knowledge    | `SourceRepositoryPort`                  | Outbound  | SQLite adapter; in-memory (tests)                                    |
+| knowledge    | `EmbeddingModelPort`                    | Outbound  | `OllamaEmbeddingModelAdapter`                                        |
+| identity     | `UserRepositoryPort`                    | Outbound  | SQLite adapter; in-memory (tests)                                    |
+| identity     | `PasswordHasherPort`, `TokenIssuerPort` | Outbound  | Library adapters                                                     |
 
 ## Dependency Rules
 
@@ -92,9 +96,9 @@ sequenceDiagram
     participant Web as Web frontend
     participant API as interfaces/api
     participant Ans as AnsweringService
-    participant Repo as SessionRepository
+    participant Repo as SessionRepositoryPort
     participant Ret as RetrievalService
-    participant Fac as ChatModelFactory
+    participant Fac as ChatModelFactoryPort
 
     Web->>API: POST /sessions/{id}/messages (token)
     API->>API: authenticate user

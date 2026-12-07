@@ -67,6 +67,7 @@ ignore = ["UP042"]
 known-first-party = ["chatterpy"]
 
 [tool.importlinter]
+include_external_packages = true
 root_package = "chatterpy"
 
 [[tool.importlinter.contracts]]
@@ -75,8 +76,6 @@ type = "forbidden"
 source_modules = [
   "chatterpy.conversation",
   "chatterpy.core",
-  "chatterpy.databases",
-  "chatterpy.datasources",
   "chatterpy.embeddings",
   "chatterpy.knowledge",
   "chatterpy.memory",
@@ -90,8 +89,6 @@ type = "forbidden"
 source_modules = [
   "chatterpy.conversation",
   "chatterpy.core",
-  "chatterpy.databases",
-  "chatterpy.datasources",
   "chatterpy.embeddings",
   "chatterpy.knowledge",
   "chatterpy.memory",
@@ -103,7 +100,7 @@ forbidden_modules = ["chatterpy.bootstrap"]
 name = "Conversation reaches Knowledge only through its RetrievalPort"
 type = "forbidden"
 source_modules = ["chatterpy.conversation"]
-forbidden_modules = ["chatterpy.knowledge", "chatterpy.databases", "chatterpy.datasources", "chatterpy.embeddings"]
+forbidden_modules = ["chatterpy.knowledge", "chatterpy.embeddings"]
 
 [[tool.importlinter.contracts]]
 name = "Knowledge does not depend on Conversation"
@@ -118,10 +115,24 @@ containers = ["chatterpy.conversation"]
 layers = ["application", "ports", "domain"]
 
 [[tool.importlinter.contracts]]
-name = "Knowledge layers: application -> domain"
+name = "Knowledge layers: adapters, application -> ports -> domain"
 type = "layers"
 containers = ["chatterpy.knowledge"]
-layers = ["application", "domain"]
+layers = ["adapters | application", "ports", "domain"]
+
+[[tool.importlinter.contracts]]
+name = "Knowledge: only adapters use LangChain, Qdrant, pypdf and Wikipedia-API"
+type = "forbidden"
+source_modules = ["chatterpy.knowledge.application", "chatterpy.knowledge.domain", "chatterpy.knowledge.ports"]
+forbidden_modules = [
+  "langchain_community",
+  "langchain_core",
+  "langchain_qdrant",
+  "langchain_text_splitters",
+  "pypdf",
+  "qdrant_client",
+  "wikipediaapi",
+]
 
 [[tool.importlinter.contracts]]
 name = "core depends on no other Chatterpy package"
@@ -129,8 +140,6 @@ type = "forbidden"
 source_modules = ["chatterpy.core"]
 forbidden_modules = [
   "chatterpy.conversation",
-  "chatterpy.databases",
-  "chatterpy.datasources",
   "chatterpy.embeddings",
   "chatterpy.interfaces",
   "chatterpy.knowledge",

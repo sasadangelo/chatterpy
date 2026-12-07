@@ -1,0 +1,129 @@
+# -----------------------------------------------------------------------------
+# Copyright (c) 2025 Salvatore D'Angelo, Code4Projects
+# Licensed under the MIT License. See LICENSE.md for details.
+# -----------------------------------------------------------------------------
+import os
+from collections.abc import Callable
+from typing import ClassVar
+
+from langchain_core.embeddings import Embeddings
+from langchain_qdrant import QdrantVectorStore
+from qdrant_client import QdrantClient
+from qdrant_client.http.models import Distance, VectorParams
+
+from chatterpy.core import LoggerManager
+
+
+class QdrantVectorStoreAdapter:
+    """
+    VectorStorePort on a local Qdrant storage folder, through LangChain's Qdrant store.
+
+    The Qdrant client is opened on first use, so a process that never uses RAG never locks the storage folder.
+    """
+
+    # Qdrant's local/embedded mode only allows a single QdrantClient to hold the lock on a storage path at a time -
+    # even across two clients in the same process. Since each browser tab builds its own adapter (same storage path),
+    # all adapters share one QdrantClient per path, ref-counted so it's only closed once nothing needs it anymore.
+    _clients: ClassVar[dict[str, QdrantClient]] = {}
+    _client_refs: ClassVar[dict[str, int]] = {}
+
+    def __init__(
+        self,
+        path: str,
+        vector_size: int,
+        distance: str,
+        embeddings: Callable[[], Embeddings],
+    ) -> None:
+        """
+        Args:
+            path: The Qdrant storage folder (``~`` is expanded); created if missing
+            vector_size: The size of the embedding vectors, used when a collection is created
+            distance: The distance function of new collections: Cosine, Euclid or Dot
+            embeddings: Returns the embedding model; called on first use
+        """
+        self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
+        self._path: str = os.path.expanduser(path)
+        self._vector_size: int = vector_size
+        self._distance: str = distance
+        self._embeddings: Callable[[], Embeddings] = embeddings
+        self._client: QdrantClient | None = None
+        self._stores: dict[str, QdrantVectorStore] = {}
+
+    def add_chunks(self, collection: str, chunks: list[str]) -> None:
+        """Embed and store chunks in a collection, creating it if needed."""
+        if chunks:
+            self._store(collection).add_texts(texts=chunks)
+
+    def search(self, collection: str, query: str, k: int) -> list[str]:
+        """The k chunks of a collection closest to the query, creating the collection if needed."""
+        return [document.page_content for document in self._store(collection).similarity_search(query=query, k=k)]
+
+    def close(self) -> None:
+        """Release this adapter's reference to the shared Qdrant client, closing it once unused."""
+        if self._client is None:
+            return
+        self._client = None
+        self._stores.clear()
+
+        path = self._path
+        QdrantVectorStoreAdapter._client_refs[path] = QdrantVectorStoreAdapter._client_refs.get(path, 1) - 1
+        if QdrantVectorStoreAdapter._client_refs[path] > 0:
+            return
+
+        client = QdrantVectorStoreAdapter._clients.pop(path, None)
+        QdrantVectorStoreAdapter._client_refs.pop(path, None)
+        try:
+            if client is not None:
+                client.close()
+        except Exception:
+            self._logger.exception("Error during Qdrant client cleanup")
+
+    def _store(self, collection: str) -> QdrantVectorStore:
+        """LangChain's store on a collection, opening the client and creating the collection on first use."""
+        if collection not in self._stores:
+            client = self._open_client()
+            self._ensure_collection_exists(client, collection)
+            self._stores[collection] = QdrantVectorStore(
+                client=client, collection_name=collection, embedding=self._embeddings()
+            )
+        return self._stores[collection]
+
+    def _open_client(self) -> QdrantClient:
+        """The shared client of the storage folder, creating the folder and the client as needed."""
+        if self._client is not None:
+            return self._client
+
+        if not os.path.exists(path=self._path):
+            os.makedirs(name=self._path)
+            self._logger.info(f"Created the folder: {self._path}")
+        elif not os.path.isdir(s=self._path):
+            raise NotADirectoryError(f"{self._path} exists but is not a directory.")
+        else:
+            self._logger.info(f"Qdrant directory already exists: {self._path}")
+
+        if self._path not in QdrantVectorStoreAdapter._clients:
+            QdrantVectorStoreAdapter._clients[self._path] = QdrantClient(path=self._path)
+            QdrantVectorStoreAdapter._client_refs[self._path] = 0
+        QdrantVectorStoreAdapter._client_refs[self._path] += 1
+        self._client = QdrantVectorStoreAdapter._clients[self._path]
+        return self._client
+
+    def _ensure_collection_exists(self, client: QdrantClient, collection: str) -> None:
+        """Create the collection if it doesn't exist."""
+        try:
+            client.get_collection(collection_name=collection)
+            self._logger.info(f"Qdrant collection {collection} already exists.")
+        except ValueError:
+            self._logger.info(f"Qdrant collection {collection} does not exist. Creating the collection...")
+            client.create_collection(
+                collection_name=collection,
+                vectors_config=VectorParams(size=self._vector_size, distance=Distance(self._distance)),
+            )
+            self._logger.info(f"Collection {collection} created.")
+
+    def __del__(self) -> None:
+        """Release the client when the adapter is garbage-collected, also during interpreter shutdown."""
+        try:
+            self.close()
+        except Exception:
+            pass

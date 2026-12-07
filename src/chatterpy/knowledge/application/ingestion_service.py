@@ -2,16 +2,13 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
-import os
-import tempfile
-
-from langchain_text_splitters import TokenTextSplitter
+from collections.abc import Mapping
 
 from chatterpy.core import LoggerManager
-from chatterpy.datasources.data_source import Source
-from chatterpy.datasources.pdf_source import PDFSource
-from chatterpy.datasources.wikipedia_source import WikipediaSource, is_valid_wikipedia_url
 from chatterpy.knowledge.application.retrieval_service import RetrievalService
+from chatterpy.knowledge.domain.source import Source, SourceKind, is_valid_wikipedia_url
+from chatterpy.knowledge.ports.source_loader import SourceLoaderPort
+from chatterpy.knowledge.ports.text_splitter import TextSplitterPort
 
 
 class IngestionService:
@@ -22,16 +19,21 @@ class IngestionService:
     by ID, from another process).
     """
 
-    def __init__(self, chunk_size: int, chunk_overlap: int, knowledge_spaces: RetrievalService) -> None:
+    def __init__(
+        self,
+        loaders: Mapping[SourceKind, SourceLoaderPort],
+        text_splitter: TextSplitterPort,
+        knowledge_spaces: RetrievalService,
+    ) -> None:
         """
         Args:
-            chunk_size: Maximum number of tokens in a chunk
-            chunk_overlap: Number of tokens shared by consecutive chunks
+            loaders: The loader of each kind of source
+            text_splitter: Splits a document's text into chunks
             knowledge_spaces: Where chunks are stored
         """
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
-        self._chunk_size: int = chunk_size
-        self._chunk_overlap: int = chunk_overlap
+        self._loaders: Mapping[SourceKind, SourceLoaderPort] = loaders
+        self._text_splitter: TextSplitterPort = text_splitter
         self._knowledge_spaces: RetrievalService = knowledge_spaces
 
     def chunk_source(self, source: Source) -> list[str]:
@@ -42,12 +44,10 @@ class IngestionService:
             source: The data source to load (PDF, Wikipedia page, ...)
 
         Returns:
-            The list of text chunks extracted from the source
+            The list of text chunks extracted from the source; empty when nothing could be read
         """
-        source.load_data()
-        text: str = source.get_text()
-        text_splitter = TokenTextSplitter(chunk_size=self._chunk_size, chunk_overlap=self._chunk_overlap)
-        return text_splitter.split_text(text)
+        text: str = self._loaders[source.kind].load(source)
+        return self._text_splitter.split(text) if text else []
 
     def ingest_sources(self, knowledge_space_id: str, sources: list[Source]) -> int:
         """
@@ -77,7 +77,7 @@ class IngestionService:
 
         Args:
             knowledge_space_id: The session's knowledge space
-            filename: The original PDF file name (used for the temp file and messages)
+            filename: The original PDF file name (used in messages)
             content: The raw bytes of the uploaded PDF
 
         Returns:
@@ -86,12 +86,7 @@ class IngestionService:
         if not self._can_ingest(knowledge_space_id):
             return False, "RAG is not enabled for this session."
 
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            tmp_path = os.path.join(tmp_dir, filename)
-            with open(tmp_path, "wb") as f:
-                f.write(content)
-            chunks: list[str] = self.chunk_source(PDFSource(path=tmp_path))
-
+        chunks: list[str] = self.chunk_source(Source(kind=SourceKind.PDF, location=filename, content=content))
         if not chunks:
             return False, f"No content could be extracted from '{filename}'."
 
@@ -119,7 +114,7 @@ class IngestionService:
         if not self._can_ingest(knowledge_space_id):
             return False, "RAG is not enabled for this session."
 
-        chunks: list[str] = self.chunk_source(WikipediaSource(source=url))
+        chunks: list[str] = self.chunk_source(Source(kind=SourceKind.WIKIPEDIA, location=url))
         if not chunks:
             return False, f"No content could be extracted from: {url}"
 

@@ -54,7 +54,7 @@ Each decision records the context, the choice and its consequences. Status is **
 
 - **Context:** the roadmap adds per-session provider, model, temperature and system prompt, with `config.yaml` as
   defaults.
-- **Decision:** the Model Gateway exposes a `ChatModelFactory` port that returns a chat model for given model settings.
+- **Decision:** the Model Gateway exposes a `ChatModelFactoryPort` that returns a chat model for given model settings.
   Conversation resolves the session's settings (session values over application defaults) and asks the factory.
   Instances can be cached by settings.
 - **Consequences:** changing a session's model needs no restart. The single global chat model of today disappears.
@@ -79,8 +79,8 @@ Each decision records the context, the choice and its consequences. Status is **
 ## ADR-009 — Persistence through repository ports: SQLite first, PostgreSQL later
 
 - **Context:** sessions and messages are lost on restart (roadmap step 1).
-- **Decision:** each context defines repository ports for its aggregates (`SessionRepository`,
-  `KnowledgeSpaceRepository`, `SourceRepository`, later `UserRepository`). The first adapter uses SQLite; an in-memory
+- **Decision:** each context defines repository ports for its aggregates (`SessionRepositoryPort`,
+  `KnowledgeSpaceRepositoryPort`, `SourceRepositoryPort`, later `UserRepositoryPort`). The first adapter uses SQLite; an in-memory
   adapter serves tests.
 - **Consequences:** moving to PostgreSQL is a new adapter plus a data migration. Schema design follows with `/db-design`.
 
@@ -94,8 +94,8 @@ Each decision records the context, the choice and its consequences. Status is **
 ## ADR-011 — The vector store is a port; the backend is its only user
 
 - **Context:** local Qdrant allows one process at a time, and the knowledge code depends on `QdrantDatabase` directly.
-- **Decision:** Knowledge defines a `VectorStore` port (create, add chunks, search, delete collection). Qdrant is one
-  adapter. Only the backend process opens it; DataWaeve goes through the RAG API.
+- **Decision:** Knowledge defines a `VectorStorePort` (add chunks, search, delete collection). `QdrantVectorStoreAdapter`
+  is one adapter. Only the backend process opens it; DataWaeve goes through the RAG API.
 - **Consequences:** the lock conflict disappears. Running the backend with several workers requires Qdrant in server
   mode, which is a configuration of the same adapter.
 

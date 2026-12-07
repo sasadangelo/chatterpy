@@ -1,0 +1,25 @@
+# -----------------------------------------------------------------------------
+# Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
+# Licensed under the MIT License. See LICENSE.md for details.
+# -----------------------------------------------------------------------------
+from typing import Protocol
+
+
+class VectorStorePort(Protocol):
+    """
+    Stores chunks of text as vectors, one collection per knowledge space, and finds those closest to a query.
+
+    A collection is created the first time it is used.
+    """
+
+    def add_chunks(self, collection: str, chunks: list[str]) -> None:
+        """Embed and store chunks in a collection."""
+        ...
+
+    def search(self, collection: str, query: str, k: int) -> list[str]:
+        """The k chunks of a collection closest in meaning to the query, most similar first."""
+        ...
+
+    def close(self) -> None:
+        """Release the connection to the store."""
+        ...

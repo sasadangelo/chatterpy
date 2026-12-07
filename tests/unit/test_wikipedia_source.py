@@ -6,7 +6,8 @@
 
 import pytest
 
-from chatterpy.datasources.wikipedia_source import WikipediaSource, is_valid_wikipedia_url
+from chatterpy.knowledge.adapters.wikipedia_source_loader import language_from_url, title_from_url
+from chatterpy.knowledge.domain.source import is_valid_wikipedia_url
 
 
 @pytest.mark.parametrize(
@@ -45,15 +46,13 @@ def test_invalid_wikipedia_urls(url: str) -> None:
     ],
 )
 def test_language_comes_from_the_subdomain(url: str, language: str) -> None:
-    assert WikipediaSource(url).extract_language_from_url() == language
+    assert language_from_url(url) == language
 
 
 def test_title_is_decoded_from_the_path() -> None:
-    source = WikipediaSource("https://it.wikipedia.org/wiki/Citt%C3%A0_del_Vaticano")
-
-    assert source.extract_title_from_url() == "Città_del_Vaticano"
+    assert title_from_url("https://it.wikipedia.org/wiki/Citt%C3%A0_del_Vaticano") == "Città_del_Vaticano"
 
 
 def test_title_of_a_non_wiki_path_is_an_error() -> None:
     with pytest.raises(ValueError):
-        WikipediaSource("https://it.wikipedia.org/w/index.php").extract_title_from_url()
+        title_from_url("https://it.wikipedia.org/w/index.php")
