@@ -165,11 +165,11 @@ What today's code still does differently, and the [migration step](../architectu
 
 | Model                                          | Chatterpy 0.2.0                                                    | Migration step |
 | ---------------------------------------------- | ------------------------------------------------------------------ | -------------- |
-| Session is the aggregate root                  | `SessionManager` holds all sessions and the current one, in memory | 0.3, 1, 3      |
+| Session is the aggregate root                  | `SessionManager` holds all sessions and the current one, in memory | 0.3, 0.7       |
 | Sessions and knowledge spaces have an owner    | No users                                                           | 4              |
 | Message is a domain type                       | LangChain `HumanMessage`, `AIMessage`, `SystemMessage`             | 0.6            |
 | Retrieved context is not stored                | Stored in the history as a `SystemMessage` on every question       | 0.6            |
-| Deleting a session deletes its knowledge space | The collection stays on disk                                       | 1              |
+| Deleting a session deletes its knowledge space | The collection stays on disk                                       | 0.7            |
 | Configuration passed by the composition root   | Global `chatterpy_config` read by 18 modules                       | 0.2            |
 
 ## Open Questions

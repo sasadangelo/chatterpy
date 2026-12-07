@@ -48,8 +48,10 @@ flowchart LR
 
 ## Step 0 — Restructure without changing behaviour
 
-**Goal:** reach the target package layout and dependency rules for the code that exists today. The CLI, Streamlit and
-DataWaeve behave exactly as in 0.2.0. Each sub-step is one commit.
+**Goal:** bring the code that exists today to the target architecture and domain model before adding features. The
+CLI, Streamlit and DataWaeve keep their features; the only behaviour changes are fixes the new model implies (retrieved
+context not stored, a deleted session's knowledge space deleted). Ownership is the one part of the domain model left
+for later, because it needs users (step 4). Each sub-step is one commit.
 
 ### 0.1 — Package, tests and dependencies
 
@@ -57,6 +59,8 @@ DataWaeve behave exactly as in 0.2.0. Each sub-step is one commit.
   `python -m` from the project root.
 - Remove `torch` and `llama_cpp_python` from `pyproject.toml`; leave `fastapi` until step 3, or remove it now and add it
   back then.
+- Replace black, isort, flake8 and pyupgrade with ruff in pre-commit; add import-linter with the
+  [dependency rules](architecture/layer-map.md#dependency-rules) (see the [tech stack](tech-stack.md)).
 - Create `tests/unit/` and write characterisation tests for the pure logic that exists today: session naming, the
   memory strategies, Wikipedia URL validation, the knowledge space collection name.
 
@@ -111,14 +115,28 @@ DataWaeve behave exactly as in 0.2.0. Each sub-step is one commit.
 **Done when:** `conversation/domain` and `conversation/application` import no LangChain module; the requirements' known
 limitation 1 is closed.
 
+### 0.7 — Session aggregate; the selected session moves to the interfaces
+
+- `Session` becomes the aggregate root: it owns its name rule (`name_from_first_message`, `rename`) and its
+  Conversation.
+- `conversation/ports/session_repository.py`: `SessionRepository` (add, get, list, delete), with an in-memory adapter.
+  `SessionManager` disappears: its list of sessions becomes the repository, its "current session" moves to the
+  interfaces.
+- `SessionService` takes a session ID in every operation; "switch" is removed. The chat CLI keeps the selected session
+  in a variable, Streamlit in its session state. Each interface creates a session when the list is empty.
+- Deleting a session also deletes its knowledge space and its vector store collection (fixes
+  [known limitation 4](requirements/README.md#known-limitations)).
+
+**Done when:** no service holds a current session; the application services match the
+[domain design](domain-design/README.md) except for ownership; step 1 only has to add SQLite adapters.
+
 ## Step 1 — SQLite persistence (Lesson 14)
 
-- Ports `SessionRepository`, `KnowledgeSpaceRepository`, `SourceRepository`, with SQLite and in-memory adapters.
+- SQLite adapters (SQLAlchemy 2, schema managed by Alembic) for `SessionRepository`, from step 0.7, and for the new
+  `KnowledgeSpaceRepository` and `SourceRepository`.
 - Persist sessions, messages, knowledge spaces and source metadata; restore them at start.
 - Record each ingested source with type, name, URI and status, so a session's documents can be listed, and duplicate
   ingestion can be detected (known limitations 5 and 6).
-- Deleting a session deletes its knowledge space and collection (known limitation 4).
-- The current session is still chosen in the interfaces (CLI variable, Streamlit state), not stored in the backend.
 
 **Done when:** sessions and their documents survive a restart; integration tests run against a temporary SQLite file.
 
@@ -137,15 +155,16 @@ limitation 1 is closed.
   and RAG API (knowledge spaces, upload documents, ingest URLs, list and delete sources). Designed first with
   `/api-design`.
 - Ingestion as background jobs with source status `pending`, `ready`, `failed` (ADR-012).
-- `clients/cli/`: the chat CLI and DataWaeve rewritten as HTTP clients. DataWaeve no longer opens Qdrant, which removes
+- `clients/cli/`: the chat CLI and DataWaeve rewritten as HTTP clients with Typer and httpx. DataWaeve no longer opens Qdrant, which removes
   known limitations 2 and 3.
 - Streamlit stays in-process (ADR-003).
+- Docker Compose for the backend and Qdrant server; Ollama stays native on the host.
 
 **Done when:** every feature of the CLI and DataWaeve works through the API, and API contract tests pass.
 
 ## Step 4 — Identity and ownership (Lessons 17–18)
 
-- `identity` context: registration, login, password hashing, token issuing.
+- `identity` context: registration, login, password hashing (pwdlib, Argon2), token issuing (PyJWT).
 - Sessions, knowledge spaces and sources get an owner; application services check it on every operation.
 - The API requires authentication; the CLI clients log in.
 
@@ -155,7 +174,7 @@ tests on the services and API tests.
 ## Step 5 — Web frontend; Streamlit removed (Lesson 19)
 
 - `clients/web/`: ChatGPT-style frontend with session sidebar, chat area with streaming, composer, settings panel and
-  knowledge management page. Technology chosen with `/framework`.
+  knowledge management page, in React, Vite and TypeScript ([tech stack](tech-stack.md)).
 - When it covers every Streamlit feature, delete `interfaces/streamlit/` and the Streamlit dependency.
 
 **Done when:** all user job stories in the [requirements](requirements/job-stories.md) are possible from the web
@@ -200,6 +219,8 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 
 ## Change Log
 
-| Version | Date       | Change                 |
-| ------- | ---------- | ---------------------- |
-| 0.1     | 2026-12-05 | Initial migration plan |
+| Version | Date       | Change                                                                                                                                           |
+| ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0.1     | 2026-12-05 | Initial migration plan                                                                                                                           |
+| 0.2     | 2026-12-07 | Tools from the tech stack added to the steps                                                                                                     |
+| 0.3     | 2026-12-07 | Step 0 reaches the domain model too: new sub-step 0.7 (Session aggregate, selection in the interfaces, knowledge space deleted with its session) |

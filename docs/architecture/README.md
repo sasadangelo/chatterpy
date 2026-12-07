@@ -105,11 +105,12 @@ flowchart LR
 
 ## Contents
 
-| Document                                       | What it contains                                                  |
-| ---------------------------------------------- | ----------------------------------------------------------------- |
-| [Decisions](decisions.md)                      | The architecture decision records (ADR-001 to ADR-012)            |
-| [Layer map](layer-map.md)                      | Folder structure, layer responsibilities, ports, dependency rules |
-| [Migration plan](../architecture-migration.md) | From today's code to this architecture, step by step              |
+| Document                                       | What it contains                                                   |
+| ---------------------------------------------- | ------------------------------------------------------------------ |
+| [Decisions](decisions.md)                      | The architecture decision records (ADR-001 to ADR-012)             |
+| [Layer map](layer-map.md)                      | Folder structure, layer responsibilities, ports, dependency rules  |
+| [Migration plan](../architecture-migration.md) | From today's code to this architecture, step by step               |
+| [Tech stack](../tech-stack.md)                 | The libraries and tools of each layer, and the step that adds them |
 
 ## Impact on the Domain Design
 
