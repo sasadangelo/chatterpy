@@ -89,7 +89,7 @@ datawave_log:
 
 ## RAG Parameters
 
-These parameters activate and configure the Retrieval-Augmented Generation (RAG) component. ChatterPy currently supports LLama3 with the Ollama provider for embedding and Qdrant in local mode as the vector store:
+These parameters activate and configure the Retrieval-Augmented Generation (RAG) component. ChatterPy currently supports Ollama embedding models (by default `embeddinggemma-2:570m`, 768 dimensions) and Qdrant in local mode as the vector store:
 
 ````
 rag:
@@ -102,8 +102,10 @@ rag:
   embedding_protocol: "ollama"
   # URL of the embedding provider, independent of protocol.api_url (the chat provider)
   embedding_api_url: http://localhost:11434
-  embedding_model: "llama3.1:latest"
-  embedding_vector_size: 4096
+  # An embedding model (ollama pull embeddinggemma-2:570m); chat models such as llama3.1 cannot embed
+  embedding_model: "embeddinggemma-2:570m"
+  # Must match the embedding model; changing model means re-ingesting the documents
+  embedding_vector_size: 768
   # embedding_distance_function allowed values: Cosine, Euclid, Dot
   embedding_distance_function: Cosine```
 ````

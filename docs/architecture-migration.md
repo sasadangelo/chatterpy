@@ -294,3 +294,4 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | 0.5     | 2026-12-07 | Step 0.4 done; ports end in `Port`, adapters in `Adapter`; `memory/` moves in 0.6, not 0.3                                                                   |
 | 0.6     | 2026-12-07 | Golem alignment: Chat API follows Golem's contract (step 3), shared web client (step 5), new step 6: Knowledge and Identity move to Golem (ADR-014, ADR-015) |
 | 0.7     | 2026-12-11 | Step 0.5 done: Model Gateway ports and adapters, `rag.embedding_api_url`                                                                                     |
+| 0.8     | 2026-12-11 | Embeddings through `langchain_ollama` with a dedicated embedding model (`embeddinggemma-2:570m`, 768 dimensions): Ollama no longer embeds with chat models   |

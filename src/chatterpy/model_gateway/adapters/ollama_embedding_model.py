@@ -2,18 +2,22 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
-from langchain_community.embeddings import OllamaEmbeddings
+from langchain_ollama import OllamaEmbeddings
 
 from chatterpy.core import LoggerManager
 
 
 class OllamaEmbeddingModelAdapter:
-    """EmbeddingModelPort on an Ollama server."""
+    """
+    EmbeddingModelPort on an Ollama server, through its /api/embed endpoint.
+
+    The model must be an embedding model (e.g. embeddinggemma-2): Ollama refuses embeddings from chat models.
+    """
 
     def __init__(self, model: str, base_url: str) -> None:
         """
         Args:
-            model: The Ollama model name, e.g. llama3.1:latest
+            model: The Ollama embedding model name, e.g. embeddinggemma-2:570m
             base_url: The Ollama server URL, which need not be the chat provider's
         """
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)

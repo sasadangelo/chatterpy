@@ -60,8 +60,8 @@ class RagConfig(BaseModel):
     embedding_protocol: str = "ollama"
     # The embedding provider's URL, independent of the chat provider's (protocol.api_url)
     embedding_api_url: str = "http://localhost:11434"
-    embedding_model: str = "llama3.1:latest"
-    embedding_vector_size: int = 4096
+    embedding_model: str = "embeddinggemma-2:570m"
+    embedding_vector_size: int = 768  # must match the embedding model
     embedding_distance_function: DistanceFunction = DistanceFunction.COSINE
 
 
