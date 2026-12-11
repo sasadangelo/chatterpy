@@ -15,7 +15,7 @@ SIZE = 16
 
 def make(path: Path) -> QdrantVectorStoreAdapter:
     return QdrantVectorStoreAdapter(
-        path=str(path), vector_size=SIZE, distance="Cosine", embeddings=lambda: DeterministicFakeEmbedding(size=SIZE)
+        path=str(path), vector_size=SIZE, distance="Cosine", embeddings=DeterministicFakeEmbedding(size=SIZE)
     )
 
 

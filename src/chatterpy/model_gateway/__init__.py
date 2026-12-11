@@ -2,10 +2,4 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
-from .embedding_protocol import EmbeddingProtocol
-from .embedding_protocol_factory import EmbeddingProtocolFactory
-
-__all__ = [
-    "EmbeddingProtocolFactory",
-    "EmbeddingProtocol",
-]
+"""Model Gateway bounded context: chat and embedding models behind provider-independent ports."""

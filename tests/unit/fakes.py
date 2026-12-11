@@ -29,8 +29,8 @@ class FakeRetrieval:
         return self.chunks
 
 
-class FakeProtocol:
-    """Stands in for an LLMProtocol: streams a fixed answer in fragments."""
+class FakeChatModel:
+    """ChatModelPort that streams a fixed answer in fragments."""
 
     def __init__(self, fragments: list[str]) -> None:
         self.fragments = fragments

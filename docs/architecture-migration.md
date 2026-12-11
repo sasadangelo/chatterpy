@@ -1,6 +1,6 @@
 # Migration Plan — Chatterpy to the Target Architecture
 
-_Last updated: 2026-12-07_
+_Last updated: 2026-12-11_
 
 ## Overview
 
@@ -121,11 +121,17 @@ Ports end in `Port`, adapters in `Adapter`, named after the technology they use 
 
 ### 0.5 — Model Gateway ports and the embeddings URL
 
-- `model_gateway/ports/`: `ChatModelPort` (invoke, stream) and `EmbeddingModelPort`, from today's `LLMProtocol` and
-  `EmbeddingProtocol`; providers move to `adapters/` (`OllamaChatModelAdapter`, `OpenAIChatModelAdapter`,
-  `WatsonxChatModelAdapter`, `OllamaEmbeddingModelAdapter`). `protocols/` and `embeddings/` are removed.
+- `model_gateway/ports/`: `ChatModelPort` (invoke, stream) and `EmbeddingModelPort` (embed documents, embed a query),
+  from today's `LLMProtocol` and `EmbeddingProtocol`; providers move to `adapters/` (`OllamaChatModelAdapter`,
+  `OpenAIChatModelAdapter`, `WatsonxChatModelAdapter`, `OllamaEmbeddingModelAdapter`), built by
+  `adapters/factory.py`. `protocols/` and `embeddings/` are removed.
+- `ChatModelPort` still takes and returns LangChain messages until 0.6; `EmbeddingModelPort` uses only `str` and
+  `float`. `QdrantVectorStoreAdapter` receives an `EmbeddingModelPort` and wraps it in the interface LangChain's
+  Qdrant store needs.
 - Add an embedding URL setting (`rag.embedding_api_url`, defaulting to the Ollama URL) and use it instead of
   `protocol.api_url`.
+- import-linter: the other packages use only `model_gateway.ports`; the Model Gateway imports no other context; its
+  ports import no provider library, and `EmbeddingModelPort` no LangChain at all.
 
 **Done when:** embeddings work with `protocol.name: openai` and a local Ollama for embeddings; `src/chatterpy` has no
 `protocols/` or `embeddings/` package.
@@ -252,8 +258,8 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | `chatbot/conversation.py`                        | `conversation/domain/conversation.py`                                                                                               | 0.3    |
 | `memory/`                                        | `conversation/domain/memory_policy.py` (buffer, window); summary in `conversation/application`                                      | 0.6    |
 | `protocols/protocol.py`, `protocol_factory.py`   | `model_gateway/ports/chat_model.py`, `model_gateway/adapters/factory.py`                                                            | 0.5    |
-| `protocols/{ollama,openai,watsonx}_protocol.py`  | `model_gateway/adapters/{ollama,openai,watsonx}.py`                                                                                 | 0.5    |
-| `embeddings/`                                    | `model_gateway/ports/embedding_model.py`, `model_gateway/adapters/ollama_embeddings.py`                                             | 0.5    |
+| `protocols/{ollama,openai,watsonx}_protocol.py`  | `model_gateway/adapters/{ollama,openai,watsonx}_chat_model.py`                                                                      | 0.5    |
+| `embeddings/`                                    | `model_gateway/ports/embedding_model.py`, `model_gateway/adapters/ollama_embedding_model.py`                                        | 0.5    |
 | `rag/knowledge_space.py`                         | `knowledge/domain/knowledge_space.py`                                                                                               | 0.3    |
 | `rag/rag.py`                                     | `knowledge/application/retrieval_service.py`                                                                                        | 0.3    |
 | `databases/db.py`                                | `knowledge/ports/vector_store.py`                                                                                                   | 0.4    |
@@ -287,3 +293,4 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | 0.4     | 2026-12-07 | Lessons renumbered: step 0 is lesson 12 (release 0.4.0; 0.3.0 is intermediate), steps 1–5 are lessons 13–18                                                  |
 | 0.5     | 2026-12-07 | Step 0.4 done; ports end in `Port`, adapters in `Adapter`; `memory/` moves in 0.6, not 0.3                                                                   |
 | 0.6     | 2026-12-07 | Golem alignment: Chat API follows Golem's contract (step 3), shared web client (step 5), new step 6: Knowledge and Identity move to Golem (ADR-014, ADR-015) |
+| 0.7     | 2026-12-11 | Step 0.5 done: Model Gateway ports and adapters, `rag.embedding_api_url`                                                                                     |

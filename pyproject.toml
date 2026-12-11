@@ -76,10 +76,9 @@ type = "forbidden"
 source_modules = [
   "chatterpy.conversation",
   "chatterpy.core",
-  "chatterpy.embeddings",
   "chatterpy.knowledge",
   "chatterpy.memory",
-  "chatterpy.protocols",
+  "chatterpy.model_gateway",
 ]
 forbidden_modules = ["chatterpy.interfaces"]
 
@@ -89,10 +88,9 @@ type = "forbidden"
 source_modules = [
   "chatterpy.conversation",
   "chatterpy.core",
-  "chatterpy.embeddings",
   "chatterpy.knowledge",
   "chatterpy.memory",
-  "chatterpy.protocols",
+  "chatterpy.model_gateway",
 ]
 forbidden_modules = ["chatterpy.bootstrap"]
 
@@ -100,7 +98,7 @@ forbidden_modules = ["chatterpy.bootstrap"]
 name = "Conversation reaches Knowledge only through its RetrievalPort"
 type = "forbidden"
 source_modules = ["chatterpy.conversation"]
-forbidden_modules = ["chatterpy.knowledge", "chatterpy.embeddings"]
+forbidden_modules = ["chatterpy.knowledge"]
 
 [[tool.importlinter.contracts]]
 name = "Knowledge does not depend on Conversation"
@@ -135,16 +133,45 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "Other packages use the Model Gateway only through its ports"
+type = "forbidden"
+source_modules = ["chatterpy.conversation", "chatterpy.knowledge", "chatterpy.memory"]
+forbidden_modules = ["chatterpy.model_gateway.adapters"]
+
+[[tool.importlinter.contracts]]
+name = "The Model Gateway depends on no other context"
+type = "forbidden"
+source_modules = ["chatterpy.model_gateway"]
+forbidden_modules = ["chatterpy.conversation", "chatterpy.knowledge", "chatterpy.memory"]
+
+[[tool.importlinter.contracts]]
+name = "Model Gateway layers: adapters -> ports"
+type = "layers"
+containers = ["chatterpy.model_gateway"]
+layers = ["adapters", "ports"]
+
+[[tool.importlinter.contracts]]
+name = "Model Gateway: only adapters use the providers' libraries"
+type = "forbidden"
+source_modules = ["chatterpy.model_gateway.ports"]
+forbidden_modules = ["langchain_community", "langchain_ibm", "langchain_ollama", "langchain_openai"]
+
+[[tool.importlinter.contracts]]
+name = "Embedding model port is free of LangChain"
+type = "forbidden"
+source_modules = ["chatterpy.model_gateway.ports.embedding_model"]
+forbidden_modules = ["langchain_core"]
+
+[[tool.importlinter.contracts]]
 name = "core depends on no other Chatterpy package"
 type = "forbidden"
 source_modules = ["chatterpy.core"]
 forbidden_modules = [
   "chatterpy.conversation",
-  "chatterpy.embeddings",
   "chatterpy.interfaces",
   "chatterpy.knowledge",
   "chatterpy.memory",
-  "chatterpy.protocols",
+  "chatterpy.model_gateway",
 ]
 
 [tool.pytest.ini_options]

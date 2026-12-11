@@ -100,6 +100,8 @@ rag:
   qdrant_path: ~/.qdrant
   qdrant_collection: mycollection
   embedding_protocol: "ollama"
+  # URL of the embedding provider, independent of protocol.api_url (the chat provider)
+  embedding_api_url: http://localhost:11434
   embedding_model: "llama3.1:latest"
   embedding_vector_size: 4096
   # embedding_distance_function allowed values: Cosine, Euclid, Dot

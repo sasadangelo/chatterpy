@@ -7,7 +7,7 @@ from abc import ABC, abstractmethod
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, get_buffer_string, trim_messages
 from langchain_core.messages.base import BaseMessage
 
-from chatterpy.protocols import LLMProtocol
+from chatterpy.model_gateway.ports.chat_model import ChatModelPort
 
 
 class BaseChatMemoryStrategy(ABC):
@@ -71,8 +71,8 @@ class WindowMemoryStrategy(BaseChatMemoryStrategy):
 class SummaryMemoryStrategy(BaseChatMemoryStrategy):
     """Strategy that summarizes older messages to save context space."""
 
-    def __init__(self, protocol: LLMProtocol):
-        self._protocol: LLMProtocol = protocol
+    def __init__(self, chat_model: ChatModelPort) -> None:
+        self._chat_model: ChatModelPort = chat_model
 
     def process_messages(self, system_message: SystemMessage, history_messages: list[BaseMessage]) -> list[BaseMessage]:
         # If the history is short (e.g., <= 4 messages), return as is to avoid unnecessary API calls
@@ -89,8 +89,8 @@ class SummaryMemoryStrategy(BaseChatMemoryStrategy):
             f"Focus on key facts and context: {get_buffer_string(messages=to_summarize)}"
         )
 
-        # Generate the summary using the provided LLM protocol
-        summary_response: AIMessage = self._protocol.invoke(messages=[HumanMessage(content=summary_prompt)])
+        # Generate the summary with the chat model
+        summary_response: AIMessage = self._chat_model.invoke(messages=[HumanMessage(content=summary_prompt)])
 
         # Extract content as string (handle both str and list types)
         summary_content: str = (

@@ -58,6 +58,8 @@ class RagConfig(BaseModel):
     qdrant_path: str = "~/.qdrant"
     qdrant_collection: str = "mycollection"
     embedding_protocol: str = "ollama"
+    # The embedding provider's URL, independent of the chat provider's (protocol.api_url)
+    embedding_api_url: str = "http://localhost:11434"
     embedding_model: str = "llama3.1:latest"
     embedding_vector_size: int = 4096
     embedding_distance_function: DistanceFunction = DistanceFunction.COSINE

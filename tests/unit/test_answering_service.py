@@ -9,14 +9,14 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from chatterpy.conversation.application.answering_service import AnsweringService
 from chatterpy.conversation.application.session_service import SessionService
 from chatterpy.memory.memory import BufferMemoryStrategy
-from tests.unit.fakes import FakeProtocol, FakeRetrieval
+from tests.unit.fakes import FakeChatModel, FakeRetrieval
 
 
-def make(retrieval: FakeRetrieval) -> tuple[AnsweringService, SessionService, FakeProtocol]:
+def make(retrieval: FakeRetrieval) -> tuple[AnsweringService, SessionService, FakeChatModel]:
     sessions = SessionService(system_message="sys", memory_strategy=BufferMemoryStrategy, retrieval=retrieval)
-    protocol = FakeProtocol(fragments=["Hel", "lo"])
-    answering = AnsweringService(protocol=protocol, sessions=sessions, retrieval=retrieval)  # type: ignore[arg-type]
-    return answering, sessions, protocol
+    chat_model = FakeChatModel(fragments=["Hel", "lo"])
+    answering = AnsweringService(chat_model=chat_model, sessions=sessions, retrieval=retrieval)
+    return answering, sessions, chat_model
 
 
 def test_answer_is_streamed_and_recorded() -> None:
@@ -38,7 +38,7 @@ def test_first_question_names_the_session() -> None:
 
 def test_retrieved_context_is_added_before_the_question() -> None:
     retrieval = FakeRetrieval(enabled=True, chunks=["chunk A", "chunk B"])
-    answering, sessions, protocol = make(retrieval)
+    answering, sessions, chat_model = make(retrieval)
     session_id = str(sessions.get_session_id())
 
     list(answering.get_answer("question"))
@@ -49,7 +49,7 @@ def test_retrieved_context_is_added_before_the_question() -> None:
     assert "chunk A\nchunk B" in str(context.content)
     assert question == HumanMessage(content="question")
     # the model receives the system message, the context and the question
-    assert [type(m) for m in protocol.received[0]] == [SystemMessage, SystemMessage, HumanMessage]
+    assert [type(m) for m in chat_model.received[0]] == [SystemMessage, SystemMessage, HumanMessage]
 
 
 def test_disabled_retrieval_is_not_called() -> None:

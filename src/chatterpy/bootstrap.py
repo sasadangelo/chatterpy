@@ -14,12 +14,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
-from langchain_core.embeddings import Embeddings
 
 from chatterpy.conversation.application.answering_service import AnsweringService
 from chatterpy.conversation.application.session_service import SessionService
 from chatterpy.core import AppSettings, LogConfig, LoggerManager, load_settings, setup_logging
-from chatterpy.embeddings import EmbeddingProtocolFactory
 from chatterpy.knowledge.adapters.pdf_source_loader import PdfSourceLoaderAdapter
 from chatterpy.knowledge.adapters.qdrant_vector_store import QdrantVectorStoreAdapter
 from chatterpy.knowledge.adapters.token_text_splitter import TokenTextSplitterAdapter
@@ -28,7 +26,9 @@ from chatterpy.knowledge.application.ingestion_service import IngestionService
 from chatterpy.knowledge.application.retrieval_service import RetrievalService
 from chatterpy.knowledge.domain.source import SourceKind
 from chatterpy.memory import BaseChatMemoryStrategy, MemoryFactory
-from chatterpy.protocols import LLMProtocol, LLMProtocolFactory
+from chatterpy.model_gateway.adapters.factory import create_chat_model, create_embedding_model
+from chatterpy.model_gateway.ports.chat_model import ChatModelPort
+from chatterpy.model_gateway.ports.embedding_model import EmbeddingModelPort
 
 # src/chatterpy/bootstrap.py -> the project root, where config.yaml and .env live
 PROJECT_ROOT: Path = Path(__file__).resolve().parents[2]
@@ -77,11 +77,13 @@ class ChatServices:
     knowledge: KnowledgeServices
 
 
-def _embeddings(settings: AppSettings) -> Embeddings:
-    # Embeddings use the chat provider's URL (to be fixed in migration step 0.5)
-    return EmbeddingProtocolFactory.get_embedding_protocol(
-        config=settings.rag, api_url=settings.protocol.api_url
-    ).embeddings
+def build_embedding_model(settings: AppSettings) -> EmbeddingModelPort:
+    """The embedding model of the RAG settings, on its own URL: the chat provider may be another one."""
+    return create_embedding_model(
+        provider=settings.rag.embedding_protocol,
+        model=settings.rag.embedding_model,
+        base_url=settings.rag.embedding_api_url,
+    )
 
 
 def build_knowledge_services(settings: AppSettings) -> KnowledgeServices:
@@ -90,7 +92,7 @@ def build_knowledge_services(settings: AppSettings) -> KnowledgeServices:
         path=settings.rag.qdrant_path,
         vector_size=settings.rag.embedding_vector_size,
         distance=settings.rag.embedding_distance_function.value,
-        embeddings=lambda: _embeddings(settings),
+        embeddings=build_embedding_model(settings),
     )
     retrieval = RetrievalService(
         enabled=settings.rag.enabled,
@@ -112,11 +114,11 @@ def build_knowledge_services(settings: AppSettings) -> KnowledgeServices:
 def build_chat_services(settings: AppSettings) -> ChatServices:
     """Sessions, answering and knowledge services for one chat interface (a CLI process or a browser tab)."""
     logger = LoggerManager.get_logger(name="bootstrap")
-    protocol: LLMProtocol = LLMProtocolFactory.get_protocol(config=settings.protocol)
+    chat_model: ChatModelPort = create_chat_model(config=settings.protocol)
     logger.info(f"System Message: {settings.system_message}")
 
     def memory_strategy() -> BaseChatMemoryStrategy:
-        return MemoryFactory.get_memory(config=settings.memory, protocol=protocol)
+        return MemoryFactory.get_memory(config=settings.memory, chat_model=chat_model)
 
     knowledge = build_knowledge_services(settings)
     sessions = SessionService(
@@ -124,5 +126,5 @@ def build_chat_services(settings: AppSettings) -> ChatServices:
         memory_strategy=memory_strategy,
         retrieval=knowledge.retrieval,
     )
-    answering = AnsweringService(protocol=protocol, sessions=sessions, retrieval=knowledge.retrieval)
+    answering = AnsweringService(chat_model=chat_model, sessions=sessions, retrieval=knowledge.retrieval)
     return ChatServices(sessions=sessions, answering=answering, knowledge=knowledge)

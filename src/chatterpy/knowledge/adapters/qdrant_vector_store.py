@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
 import os
-from collections.abc import Callable
 from typing import ClassVar
 
 from langchain_core.embeddings import Embeddings
@@ -12,6 +11,20 @@ from qdrant_client import QdrantClient
 from qdrant_client.http.models import Distance, VectorParams
 
 from chatterpy.core import LoggerManager
+from chatterpy.model_gateway.ports.embedding_model import EmbeddingModelPort
+
+
+class _PortEmbeddings(Embeddings):
+    """LangChain's Embeddings interface on an EmbeddingModelPort, as LangChain's Qdrant store requires."""
+
+    def __init__(self, model: EmbeddingModelPort) -> None:
+        self._model: EmbeddingModelPort = model
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return self._model.embed_documents(texts)
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._model.embed_query(text)
 
 
 class QdrantVectorStoreAdapter:
@@ -32,20 +45,20 @@ class QdrantVectorStoreAdapter:
         path: str,
         vector_size: int,
         distance: str,
-        embeddings: Callable[[], Embeddings],
+        embeddings: EmbeddingModelPort,
     ) -> None:
         """
         Args:
             path: The Qdrant storage folder (``~`` is expanded); created if missing
             vector_size: The size of the embedding vectors, used when a collection is created
             distance: The distance function of new collections: Cosine, Euclid or Dot
-            embeddings: Returns the embedding model; called on first use
+            embeddings: The embedding model that turns chunks and queries into vectors
         """
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
         self._path: str = os.path.expanduser(path)
         self._vector_size: int = vector_size
         self._distance: str = distance
-        self._embeddings: Callable[[], Embeddings] = embeddings
+        self._embeddings: Embeddings = _PortEmbeddings(embeddings)
         self._client: QdrantClient | None = None
         self._stores: dict[str, QdrantVectorStore] = {}
 
@@ -84,7 +97,7 @@ class QdrantVectorStoreAdapter:
             client = self._open_client()
             self._ensure_collection_exists(client, collection)
             self._stores[collection] = QdrantVectorStore(
-                client=client, collection_name=collection, embedding=self._embeddings()
+                client=client, collection_name=collection, embedding=self._embeddings
             )
         return self._stores[collection]
 

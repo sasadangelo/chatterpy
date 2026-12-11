@@ -9,21 +9,21 @@ from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, Huma
 from chatterpy.conversation.application.session_service import SessionService
 from chatterpy.conversation.ports.retrieval import RetrievalPort
 from chatterpy.core import LoggerManager
-from chatterpy.protocols import LLMProtocol
+from chatterpy.model_gateway.ports.chat_model import ChatModelPort
 
 
 class AnsweringService:
     """Answers a question in the current session, with the session's history and, if enabled, retrieved context."""
 
-    def __init__(self, protocol: LLMProtocol, sessions: SessionService, retrieval: RetrievalPort) -> None:
+    def __init__(self, chat_model: ChatModelPort, sessions: SessionService, retrieval: RetrievalPort) -> None:
         """
         Args:
-            protocol: The chat model that writes the answers
+            chat_model: The chat model that writes the answers
             sessions: The sessions, to find the current one
             retrieval: The Knowledge context, to retrieve context from the session's knowledge space
         """
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
-        self._protocol: LLMProtocol = protocol
+        self._chat_model: ChatModelPort = chat_model
         self._sessions: SessionService = sessions
         self._retrieval: RetrievalPort = retrieval
 
@@ -72,7 +72,7 @@ class AnsweringService:
 
         # Stream the answer from the model while accumulating the final AIMessage
         ai_response_chunk: AIMessageChunk | None = None
-        for chunk in self._protocol.stream(messages=messages_for_llm):
+        for chunk in self._chat_model.stream(messages=messages_for_llm):
             yield chunk
             ai_response_chunk = chunk if ai_response_chunk is None else ai_response_chunk + chunk
 

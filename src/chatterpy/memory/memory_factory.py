@@ -9,7 +9,7 @@ from chatterpy.memory.memory import (
     SummaryMemoryStrategy,
     WindowMemoryStrategy,
 )
-from chatterpy.protocols import LLMProtocol
+from chatterpy.model_gateway.ports.chat_model import ChatModelPort
 
 
 class MemoryFactory:
@@ -19,13 +19,13 @@ class MemoryFactory:
     """
 
     @staticmethod
-    def get_memory(config: MemoryConfig, protocol: LLMProtocol) -> BaseChatMemoryStrategy:
+    def get_memory(config: MemoryConfig, chat_model: ChatModelPort) -> BaseChatMemoryStrategy:
         """
         Return the memory strategy chosen in the configuration.
 
         Args:
             config: The memory settings
-            protocol: The chat model, used by the summary strategy to write summaries
+            chat_model: The chat model, used by the summary strategy to write summaries
         """
         if config.chat_history == "buffer":
             return BufferMemoryStrategy()
@@ -34,7 +34,7 @@ class MemoryFactory:
             window_size: int = config.chat_history_window if config.chat_history_window is not None else 10
             return WindowMemoryStrategy(window=window_size)
         if config.chat_history == "summary":
-            # The summary strategy needs an LLM protocol to perform the summarization
-            return SummaryMemoryStrategy(protocol=protocol)
+            # The summary strategy needs a chat model to write the summaries
+            return SummaryMemoryStrategy(chat_model=chat_model)
 
         raise ValueError(f"Unknown memory strategy type: {config.chat_history}")

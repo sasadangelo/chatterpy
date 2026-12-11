@@ -18,8 +18,8 @@ def history(exchanges: int) -> list[BaseMessage]:
     return messages
 
 
-class FakeProtocol:
-    """Stands in for an LLMProtocol: records the prompts and returns a fixed summary."""
+class FakeChatModel:
+    """Stands in for a ChatModelPort: records the prompts and returns a fixed summary."""
 
     def __init__(self) -> None:
         self.prompts: list[list[BaseMessage]] = []
@@ -55,25 +55,25 @@ def test_window_larger_than_history_keeps_everything() -> None:
 
 
 def test_summary_does_not_call_the_model_for_four_messages_or_fewer() -> None:
-    protocol = FakeProtocol()
+    chat_model = FakeChatModel()
     messages = history(2)
 
-    result = SummaryMemoryStrategy(protocol=protocol).process_messages(SYSTEM, messages)  # type: ignore[arg-type]
+    result = SummaryMemoryStrategy(chat_model=chat_model).process_messages(SYSTEM, messages)  # type: ignore[arg-type]
 
     assert result == [SYSTEM, *messages]
-    assert protocol.prompts == []
+    assert chat_model.prompts == []
 
 
 def test_summary_replaces_older_messages_and_keeps_the_last_exchange() -> None:
-    protocol = FakeProtocol()
+    chat_model = FakeChatModel()
     messages = history(3)
 
-    result = SummaryMemoryStrategy(protocol=protocol).process_messages(SYSTEM, messages)  # type: ignore[arg-type]
+    result = SummaryMemoryStrategy(chat_model=chat_model).process_messages(SYSTEM, messages)  # type: ignore[arg-type]
 
     assert result[0] == SYSTEM
     assert result[1] == SystemMessage(content="Summary of previous interactions: the summary")
     assert result[2:] == messages[-2:]
-    assert len(protocol.prompts) == 1
-    prompt = str(protocol.prompts[0][0].content)
+    assert len(chat_model.prompts) == 1
+    prompt = str(chat_model.prompts[0][0].content)
     assert "question 1" in prompt and "answer 2" in prompt
     assert "question 3" not in prompt
