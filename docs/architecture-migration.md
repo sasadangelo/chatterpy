@@ -34,6 +34,7 @@ explained in one lesson of the [roadmap](ROADMAP.md).
 | P8  | Unused heavy dependencies: `torch`, `llama_cpp_python`, `fastapi` (not imported anywhere yet).                                                                     | `pyproject.toml`                       | Step 0.1         |
 | P9  | Sessions live in process memory, with the current session held by the backend.                                                                                     | `src/chatbot/session_manager.py`       | Steps 1 and 3    |
 | P10 | The domain uses LangChain message types; retrieved context is stored in the history.                                                                               | `src/chatbot/`, `src/memory/`          | Step 0.6         |
+| P11 | Retrieval adds the closest chunks to every question, however far they are from it ([known limitation 12](requirements/README.md#known-limitations)).               | `knowledge/application/`               | Steps 2 and 6    |
 
 ## Steps at a Glance
 
@@ -183,8 +184,15 @@ limitation 1 is closed.
   defaults.
 - `ChatModelFactoryPort` returns a chat model for the session's settings, cached by settings.
 - CLI commands and Streamlit controls to read and change a session's settings.
+- Relevance threshold for retrieval: `VectorStorePort.search` returns each chunk with its similarity score, and
+  `RetrievalService` keeps only the chunks at or above `rag.min_relevance_score` (in `config.yaml`; unset keeps every
+  chunk, as today). When no chunk is left, the question gets no context. The score depends on the embedding model and
+  the distance function, so the default is chosen for the default model and documented next to it. This is the first
+  half of known limitation 12; the second, follow-up questions searched without the history, is left to step 6, where
+  the agent chooses the query.
 
-**Done when:** two sessions can use two different models in the same run.
+**Done when:** two sessions can use two different models in the same run; a greeting in a session with documents
+gets no retrieved context, while a question about the documents does.
 
 ## Step 3 — FastAPI backend (Lesson 15)
 
@@ -238,7 +246,8 @@ client.
   mode ([ADR-014](architecture/decisions.md#adr-014--knowledge-is-designed-to-become-a-golem-platform-service)).
 - Add an MCP server interface for agents (search a knowledge space, list its sources) next to the REST RAG API.
 - Golem agents add the service to `mcp_servers` in their `config.yaml`: retrieval becomes a tool the agent calls when
-  it needs it (agentic RAG), instead of a search before every answer.
+  it needs it (agentic RAG), instead of a search before every answer, with a query it writes from the conversation
+  (closes known limitation 12).
 - Chatterpy uses the service through its `RetrievalPort`, with an HTTP adapter in place of the in-process one.
 - `identity` moves to its own repository as an installable package (ADR-015); Chatterpy, the knowledge service and
   the Golem Control Plane use it, so all three accept the same users and tokens.
@@ -295,3 +304,4 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | 0.6     | 2026-12-07 | Golem alignment: Chat API follows Golem's contract (step 3), shared web client (step 5), new step 6: Knowledge and Identity move to Golem (ADR-014, ADR-015) |
 | 0.7     | 2026-12-11 | Step 0.5 done: Model Gateway ports and adapters, `rag.embedding_api_url`                                                                                     |
 | 0.8     | 2026-12-11 | Embeddings through `langchain_ollama` with a dedicated embedding model (`embeddinggemma-2:570m`, 768 dimensions): Ollama no longer embeds with chat models   |
+| 0.9     | 2026-12-11 | Step 2 adds a relevance threshold for retrieval (P11, known limitation 12); step 6 closes it with agentic RAG                                                |

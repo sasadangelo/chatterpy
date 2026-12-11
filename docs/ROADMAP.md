@@ -140,6 +140,7 @@ Stored in `config.yaml`:
 - default embedding provider/model
 - database path
 - vector database settings
+- minimum relevance score of a retrieved chunk
 
 #### Session settings
 
@@ -294,6 +295,7 @@ Chatterpy 0.3.0 is an intermediate release with the documents and the first half
 - move model/provider/temperature/system prompt into session settings
 - keep `config.yaml` as defaults
 - allow current CLI and UI to read and modify those settings
+- retrieve only relevant chunks: a minimum similarity score, so a greeting gets no context
 
 ### Lesson 15 — Backend APIs
 

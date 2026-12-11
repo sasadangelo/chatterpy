@@ -29,7 +29,7 @@ evolution is in the [roadmap](../ROADMAP.md).
 | Job stories          | 22 (12 User, 10 Operator)       |
 | Acceptance criteria  | 67                              |
 | Business constraints | 9                               |
-| Known limitations    | 11                              |
+| Known limitations    | 12                              |
 
 ## Known Limitations
 
@@ -60,6 +60,10 @@ candidate for a fix or a roadmap item.
     longer exists, so it never runs; the operating system releases the lock when the process ends.
 11. **The summary memory calls the model on every turn.** Once the history has more than four messages, every
     question triggers an extra call to summarise the older messages, in English (JS-016).
+12. **Retrieval runs on every question, with the question as it is.** With RAG enabled, every question, even a
+    greeting, adds the `top_k_chunks` closest chunks to the prompt, however far they are from it. The search uses the
+    question alone, without the history, so a follow-up such as "and when was he born?" finds nothing useful
+    (JS-011).
 
 ## Open Questions
 
@@ -74,3 +78,4 @@ candidate for a fix or a roadmap item.
 | Version | Date       | Change                                                        |
 | ------- | ---------- | ------------------------------------------------------------- |
 | 0.1     | 2026-12-05 | Initial requirements, reverse-engineered from Chatterpy 0.2.0 |
+| 0.2     | 2026-12-11 | Known limitation 12: retrieval on every question              |
