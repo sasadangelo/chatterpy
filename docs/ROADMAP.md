@@ -22,11 +22,13 @@ The project already supports important concepts:
 
 - chat conversation management
 - session introduction
-- multiple sessions through a `SessionManager`, with automatic session names
+- multiple sessions, with automatic session names; deleting a session deletes its documents
 - one knowledge space (Qdrant collection) per session, with document upload from the chat
 - Streamlit UI
 - RAG integration
 - document ingestion through CLI tools
+- since 0.4.0, code organised by bounded context (conversation, knowledge, model gateway) with ports and adapters, a
+  composition root, and architecture rules checked by import-linter
 
 However, there are still some structural gaps before considering the chatbot a more complete application:
 
@@ -280,7 +282,8 @@ to them instead of explaining them again:
 - the refactoring that brings the code there without changing its features (migration step 0): one package,
   characterisation tests, a composition root, application services, ports and adapters, a domain message type
 
-Chatterpy 0.3.0 is an intermediate release with the documents and the first half of the refactoring.
+Chatterpy 0.3.0 is an intermediate release with the documents and the first half of the refactoring; 0.4.0
+completes it (migration steps 0.4 to 0.7).
 
 ### Lesson 13 — Persistence with SQLite
 
