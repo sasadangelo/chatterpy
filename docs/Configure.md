@@ -89,11 +89,11 @@ datawave_log:
 
 ## RAG Parameters
 
-These parameters activate and configure the Retrieval-Augmented Generation (RAG) component. ChatterPy currently supports Ollama embedding models (by default `embeddinggemma-2:570m`, 768 dimensions) and Qdrant in local mode as the vector store:
+These parameters configure the Retrieval-Augmented Generation (RAG) component, which is enabled by default: set `enabled: false` to chat without retrieval. ChatterPy currently supports Ollama embedding models (by default `embeddinggemma-2:570m`, 768 dimensions) and Qdrant in local mode as the vector store:
 
 ````
 rag:
-  enabled: false
+  enabled: true
   top_k_chunks: 10
   document_chunk_size: 100
   document_chunk_overlap: 0

@@ -51,7 +51,7 @@ class DistanceFunction(str, Enum):
 class RagConfig(BaseModel):
     """RAG (Retrieval Augmented Generation) configuration."""
 
-    enabled: bool = False
+    enabled: bool = True  # answers use the session's documents unless disabled
     top_k_chunks: int = 10
     document_chunk_size: int = 100
     document_chunk_overlap: int = 0

@@ -90,3 +90,4 @@ candidate for a fix or a roadmap item.
 | 0.4     | 2026-12-12 | Known limitation 13: no policy knows the model's context limit                                      |
 | 0.5     | 2026-12-12 | "Memory strategy" becomes "memory policy", as in the domain design                                  |
 | 0.6     | 2026-12-12 | Known limitations 4 and 10 fixed; JS-008: the last session can be deleted, and a new one is created |
+| 0.7     | 2026-12-12 | JS-020: RAG is enabled by default                                                                   |

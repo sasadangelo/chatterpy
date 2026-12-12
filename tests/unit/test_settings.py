@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from chatterpy import bootstrap
-from chatterpy.core import AppSettings, MemoryType, ProtocolName, load_settings
+from chatterpy.core import AppSettings, MemoryType, ProtocolName, RagConfig, load_settings
 
 MINIMAL_CONFIG = """
 protocol:
@@ -66,3 +66,7 @@ def test_environment_variable_chooses_another_file(monkeypatch: pytest.MonkeyPat
     monkeypatch.setenv(bootstrap.CONFIG_ENV_VAR, str(config_path))
 
     assert bootstrap.config_file() == config_path
+
+
+def test_rag_is_enabled_by_default() -> None:
+    assert RagConfig().enabled is True

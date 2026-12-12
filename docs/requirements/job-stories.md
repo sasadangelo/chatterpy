@@ -304,11 +304,12 @@ they are imported in one run.
 
 ### JS-020 — Configure retrieval
 
-**When** I want answers grounded on documents, **I want to** enable RAG and tune how documents are split and
-retrieved, **so that** I control the quality of the context given to the model.
+**When** I want answers grounded on documents, **I want to** tune how documents are split and retrieved, or turn RAG
+off, **so that** I control the quality of the context given to the model.
 
 **Acceptance criteria:**
 
+- **Given** a configuration without `rag.enabled`, **When** the chatbot runs, **Then** RAG is enabled.
 - **Given** `rag.enabled: false`, **When** the chatbot runs, **Then** no retrieval happens and no document can be added
   from the GUI.
 - **Given** RAG settings, **When** documents are ingested, **Then** they are split into chunks of the configured size

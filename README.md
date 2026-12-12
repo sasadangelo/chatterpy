@@ -25,7 +25,8 @@ In another terminal:
 ollama pull llama3.1
 ```
 
-- for RAG, download the embedding model too (chat models such as llama3.1 cannot produce embeddings):
+- download the embedding model too: RAG is enabled by default, and chat models such as llama3.1 cannot produce
+  embeddings:
 
 ```
 ollama pull embeddinggemma-2:570m

@@ -99,7 +99,8 @@ datawave_log:
 # RAG (Retrieval Augmented Generation) Configuration
 ####################################################################################################
 rag:
-  enabled: false
+  # Enabled by default: answers use the session's documents. Set to false to chat without retrieval.
+  enabled: true
   top_k_chunks: 10
   document_chunk_size: 100
   document_chunk_overlap: 0
