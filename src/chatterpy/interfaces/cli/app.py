@@ -4,6 +4,7 @@
 # -----------------------------------------------------------------------------
 from chatterpy.bootstrap import ChatServices, build_chat_services, load_app_settings, start_logging
 from chatterpy.conversation.application.session_service import SessionService
+from chatterpy.conversation.domain.session import Session
 from chatterpy.core import AppSettings, LoggerManager
 
 # Load .env and the configuration file
@@ -19,12 +20,27 @@ logger = LoggerManager.get_logger(name="main")
 services: ChatServices = build_chat_services(settings)
 session_service: SessionService = services.sessions
 
-# Log the session ID
-logger.info(f"Session ID: {session_service.get_session_id()}")
+
+class Selection:
+    """The session the CLI is talking in. The services hold no selection: every call names its session."""
+
+    session_id: str = ""
+
+    @classmethod
+    def ensure(cls) -> str:
+        """The selected session, creating one when there is none, or when the selected one was deleted."""
+        sessions: list[Session] = session_service.list_sessions()
+        if not any(session.id == cls.session_id for session in sessions):
+            cls.session_id = sessions[0].id if sessions else session_service.create_session().id
+        return cls.session_id
+
+
+Selection.ensure()
+logger.info(f"Session ID: {Selection.session_id}")
 
 # Print a welcome message for the ChatterPy command-line interface.
 print("Welcome to the ChatterPy command-line interface!")
-print(f"Session ID: {session_service.get_session_id()}")
+print(f"Session ID: {Selection.session_id}")
 print("\nCommands:")
 print("  /new       - Create a new session")
 print("  /delete    - Delete a session")
@@ -33,6 +49,33 @@ print("  /switch    - Switch to a different session")
 print("  /clear     - Clear current conversation")
 print("  quit       - Exit the application")
 print("\nStart the conversation (Type 'quit' or press 'CTRL-D' to exit)")
+
+
+def print_sessions(numbered: bool) -> list[Session]:
+    """Print the sessions, marking the selected one, and return them in the printed order."""
+    sessions: list[Session] = session_service.list_sessions()
+    for i, session in enumerate(sessions, 1):
+        marker = "*" if session.id == Selection.session_id else " "
+        prefix = f"{i}. " if numbered else ""
+        print(f"  {prefix}{marker} {session.name} ({session.id})")
+    return sessions
+
+
+def choose_session(prompt: str) -> Session | None:
+    """Print the numbered sessions and ask for one; None if cancelled or invalid."""
+    print("\nAvailable sessions:")
+    sessions: list[Session] = print_sessions(numbered=True)
+    try:
+        choice = input(f"\n{prompt} (or press Enter to cancel): ").strip()
+        if not choice:
+            return None
+        idx = int(choice) - 1
+        if 0 <= idx < len(sessions):
+            return sessions[idx]
+        print("✗ Invalid session number")
+    except ValueError:
+        print("✗ Invalid input")
+    return None
 
 
 def handle_command(command: str) -> None:
@@ -45,75 +88,35 @@ def handle_command(command: str) -> None:
     cmd: str = command.lower().strip()
 
     if cmd == "/new":
-        new_session_id: str = session_service.create_session()
-        print(f"✓ Created and switched to new session: {new_session_id}")
-        logger.info(f"Created new session: {new_session_id}")
+        Selection.session_id = session_service.create_session().id
+        print(f"✓ Created and switched to new session: {Selection.session_id}")
+        logger.info(f"Created new session: {Selection.session_id}")
 
     elif cmd == "/list":
-        sessions: list[dict[str, str]] = session_service.list_sessions()
-        current_id: str | None = session_service.get_session_id()
-        print(f"\nSessions ({len(sessions)}):")
-        for session_info in sessions:
-            marker = "*" if session_info["id"] == current_id else " "
-            print(f"  {marker} {session_info['name']} ({session_info['id']})")
+        print(f"\nSessions ({len(session_service.list_sessions())}):")
+        print_sessions(numbered=False)
         print()
 
     elif cmd == "/switch":
-        sessions = session_service.list_sessions()
-        current_id = session_service.get_session_id()
-        print("\nAvailable sessions:")
-        for i, session_info in enumerate(sessions, 1):
-            marker = "*" if session_info["id"] == current_id else " "
-            print(f"  {i}. {marker} {session_info['name']} ({session_info['id']})")
-        try:
-            choice = input("\nEnter session number to switch to (or press Enter to cancel): ").strip()
-            if choice:
-                idx = int(choice) - 1
-                if 0 <= idx < len(sessions):
-                    session_id = sessions[idx]["id"]
-                    if session_service.switch_session(session_id):
-                        print(f"✓ Switched to session: {session_id}")
-                        logger.info(f"Switched to session: {session_id}")
-                    else:
-                        print("✗ Failed to switch session")
-                else:
-                    print("✗ Invalid session number")
-        except (ValueError, IndexError):
-            print("✗ Invalid input")
+        session = choose_session("Enter session number to switch to")
+        if session is not None:
+            Selection.session_id = session.id
+            print(f"✓ Switched to session: {session.id}")
+            logger.info(f"Switched to session: {session.id}")
 
     elif cmd == "/delete":
-        sessions = session_service.list_sessions()
-        current_id = session_service.get_session_id()
-        if len(sessions) == 1:
-            print("✗ Cannot delete the last session")
-            return
-        print("\nAvailable sessions:")
-        for i, session_info in enumerate(sessions, 1):
-            marker = "*" if session_info["id"] == current_id else " "
-            print(f"  {i}. {marker} {session_info['name']} ({session_info['id']})")
-        try:
-            choice = input("\nEnter session number to delete (or press Enter to cancel): ").strip()
-            if choice:
-                idx = int(choice) - 1
-                if 0 <= idx < len(sessions):
-                    session_id = sessions[idx]["id"]
-                    session_name = sessions[idx]["name"]
-                    confirm = input(f"Delete session '{session_name}' ({session_id})? (y/N): ").strip().lower()
-                    if confirm == "y":
-                        if session_service.delete_session(session_id):
-                            print(f"✓ Deleted session: {session_name} ({session_id})")
-                            if session_id == current_id:
-                                print(f"✓ Switched to session: {session_service.get_session_id()}")
-                            logger.info(f"Deleted session: {session_id}")
-                        else:
-                            print("✗ Failed to delete session")
-                else:
-                    print("✗ Invalid session number")
-        except (ValueError, IndexError):
-            print("✗ Invalid input")
+        session = choose_session("Enter session number to delete")
+        if session is not None:
+            confirm = input(f"Delete session '{session.name}' ({session.id})? (y/N): ").strip().lower()
+            if confirm == "y":
+                session_service.delete_session(session.id)
+                print(f"✓ Deleted session: {session.name} ({session.id}), with its documents")
+                logger.info(f"Deleted session: {session.id}")
+                if session.id == Selection.session_id:
+                    print(f"✓ Switched to session: {Selection.ensure()}")
 
     elif cmd == "/clear":
-        session_service.clear_conversation()
+        session_service.clear_conversation(Selection.session_id)
         print("✓ Conversation cleared")
         logger.info("Conversation cleared")
 
@@ -147,7 +150,7 @@ def main() -> None:
             print("assistant> ", end="", flush=True)
 
             response_parts: list[str] = []
-            for fragment in services.answering.get_answer(question=user_message):
+            for fragment in services.answering.get_answer(session_id=Selection.session_id, question=user_message):
                 print(fragment, end="", flush=True)
                 response_parts.append(fragment)
 

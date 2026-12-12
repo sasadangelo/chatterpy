@@ -20,6 +20,10 @@ class VectorStorePort(Protocol):
         """The k chunks of a collection closest in meaning to the query, most similar first."""
         ...
 
+    def delete_collection(self, collection: str) -> None:
+        """Delete a collection and its chunks; nothing happens if it does not exist."""
+        ...
+
     def close(self) -> None:
         """Release the connection to the store."""
         ...

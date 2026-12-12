@@ -105,10 +105,10 @@ source_modules = ["chatterpy.knowledge"]
 forbidden_modules = ["chatterpy.conversation"]
 
 [[tool.importlinter.contracts]]
-name = "Conversation layers: application -> ports -> domain"
+name = "Conversation layers: adapters, application -> ports -> domain"
 type = "layers"
 containers = ["chatterpy.conversation"]
-layers = ["application", "ports", "domain"]
+layers = ["adapters | application", "ports", "domain"]
 
 [[tool.importlinter.contracts]]
 name = "Knowledge layers: adapters, application -> ports -> domain"

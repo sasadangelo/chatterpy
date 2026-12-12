@@ -124,13 +124,15 @@ what I use.
 - **Given** the GUI, **When** I press the bin icon next to a session, **Then** the session is removed.
 - **Given** I delete the current session, **When** the deletion completes, **Then** another existing session becomes
   current and the CLI tells me which one.
-- **Given** only one session is left, **When** I try to delete it, **Then** it is refused: the CLI shows an error and
-  the GUI's delete button is disabled.
+- **Given** only one session is left, **When** I delete it, **Then** it is removed and a new, empty session is created
+  and becomes current.
+- **Given** a session with documents, **When** I delete it, **Then** its documents are deleted too.
 
 **Edge cases / notes:**
 
 - The GUI does not ask for confirmation (known limitation 8).
-- The deleted session's documents stay on disk (known limitation 4).
+- Until migration step 0.7 the last session could not be deleted, and a deleted session's documents stayed on disk
+  (known limitation 4).
 
 ### JS-009 — Add PDF files to the current session (GUI)
 

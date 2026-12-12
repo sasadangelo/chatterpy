@@ -10,6 +10,7 @@ from streamlit.delta_generator import DeltaGenerator
 
 from chatterpy.bootstrap import ChatServices
 from chatterpy.conversation.domain.message import Message, Role
+from chatterpy.conversation.domain.session import Session
 from chatterpy.interfaces.streamlit.page import Page
 
 
@@ -28,7 +29,8 @@ class ChatBotPage(Page):
 
         # Display chat history first
         services: ChatServices = cast(ChatServices, st.session_state.services)
-        messages: list[Message] = services.sessions.get_messages()
+        selected_session_id: str = self.__selected_session_id(services)
+        messages: list[Message] = services.sessions.get_messages(selected_session_id)
         for message in messages:
             if message.role in (Role.USER, Role.ASSISTANT):
                 with st.chat_message(name=message.role.value):
@@ -46,7 +48,7 @@ class ChatBotPage(Page):
                 full_response = ""
 
                 # Stream the response (the spinner is not needed with streaming)
-                for fragment in services.answering.get_answer(question=user_input):
+                for fragment in services.answering.get_answer(session_id=selected_session_id, question=user_input):
                     full_response += fragment
                     # Show cursor while streaming
                     message_placeholder.markdown(body=full_response + "▌")
@@ -70,28 +72,24 @@ class ChatBotPage(Page):
         # Sidebar: Session Management
         st.sidebar.title(body="Sessions")
 
-        # Display current session
-        current_session_id: str | None = session_service.get_session_id()
-        sessions: list[dict[str, str]] = session_service.list_sessions()
-        current_session: dict[str, str] | None = next(
-            (session for session in sessions if session["id"] == current_session_id),
-            None,
-        )
-        if current_session is not None:
-            st.sidebar.markdown(body=f"**Current:** {current_session['name']}")
-            st.sidebar.caption(body=f"ID: {current_session['id'][:8]}...")
+        # Display the selected session
+        current_session_id: str = self.__selected_session_id(services)
+        sessions: list[Session] = session_service.list_sessions()
+        current_session: Session = session_service.get_session(current_session_id)
+        st.sidebar.markdown(body=f"**Current:** {current_session.name}")
+        st.sidebar.caption(body=f"ID: {current_session.id[:8]}...")
 
         # New session button
         if st.sidebar.button(label="➕ New Session", key="new_session"):
-            session_service.create_session()
+            st.session_state.selected_session_id = session_service.create_session().id
             st.rerun()
 
         # List all sessions
         st.sidebar.markdown(body=f"**All Sessions ({len(sessions)}):**")
 
         for session in sessions:
-            session_id: str = session["id"]
-            session_name: str = session["name"]
+            session_id: str = session.id
+            session_name: str = session.name
             col1, col2 = st.sidebar.columns(spec=[3, 1])
             with col1:
                 is_current: bool = session_id == current_session_id
@@ -100,14 +98,13 @@ class ChatBotPage(Page):
                 help_text = f"Session ID: {session_id}"
                 if st.button(label, key=f"switch_{session_id}", use_container_width=True, help=help_text):
                     if not is_current:
-                        session_service.switch_session(session_id)
+                        st.session_state.selected_session_id = session_id
                         st.rerun()
             with col2:
-                # Delete button (disabled for current session if it's the only one)
-                can_delete: bool = len(sessions) > 1
-                if st.button(label="🗑️", key=f"delete_{session_id}", disabled=not can_delete):
-                    if session_service.delete_session(session_id):
-                        st.rerun()
+                # Deleting the last session is allowed: a new one is created on the next render
+                if st.button(label="🗑️", key=f"delete_{session_id}"):
+                    session_service.delete_session(session_id)
+                    st.rerun()
 
         # Sidebar: Knowledge Base for the current session
         st.sidebar.markdown(body="---")
@@ -123,7 +120,7 @@ class ChatBotPage(Page):
             )
             if uploaded_files and st.sidebar.button(label="📄 Ingest PDF(s)", key="ingest_pdf"):
                 with st.spinner(text="Ingesting PDF(s)..."):
-                    knowledge_space_id: str = str(session_service.get_session_id())
+                    knowledge_space_id: str = current_session.knowledge_space_id
                     results: list[tuple[bool, str]] = [
                         ingestion.ingest_pdf(knowledge_space_id, uploaded_file.name, uploaded_file.getvalue())
                         for uploaded_file in uploaded_files
@@ -136,7 +133,7 @@ class ChatBotPage(Page):
             )
             if st.sidebar.button(label="🌐 Ingest Wikipedia Page", key="ingest_wikipedia") and wikipedia_url:
                 with st.spinner(text="Ingesting Wikipedia page..."):
-                    success, message = ingestion.ingest_wikipedia(str(session_service.get_session_id()), wikipedia_url)
+                    success, message = ingestion.ingest_wikipedia(current_session.knowledge_space_id, wikipedia_url)
                 (st.sidebar.success if success else st.sidebar.error)(body=message)
 
     # Clear the conversation
@@ -144,5 +141,15 @@ class ChatBotPage(Page):
         clear_button: bool = st.sidebar.button(label="🗑️ Clear Conversation", key="clear")
         if clear_button:
             services: ChatServices = cast(ChatServices, st.session_state.services)
-            services.sessions.clear_conversation()
+            services.sessions.clear_conversation(self.__selected_session_id(services))
             st.rerun()
+
+    # The session this browser tab shows: kept in Streamlit's session state, not by the services
+    @staticmethod
+    def __selected_session_id(services: ChatServices) -> str:
+        sessions: list[Session] = services.sessions.list_sessions()
+        selected: str | None = st.session_state.get("selected_session_id")
+        if selected is None or not any(session.id == selected for session in sessions):
+            selected = sessions[0].id if sessions else services.sessions.create_session().id
+            st.session_state.selected_session_id = selected
+        return selected

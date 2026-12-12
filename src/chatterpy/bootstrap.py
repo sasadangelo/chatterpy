@@ -15,6 +15,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from chatterpy.conversation.adapters.in_memory_session_repository import InMemorySessionRepositoryAdapter
 from chatterpy.conversation.application.answering_service import AnsweringService
 from chatterpy.conversation.application.session_service import SessionService
 from chatterpy.conversation.application.summarising_service import SummarisingService
@@ -131,14 +132,17 @@ def build_chat_services(settings: AppSettings) -> ChatServices:
     logger.info(f"Memory policy: {policy.kind.value}{window}")
 
     knowledge = build_knowledge_services(settings)
+    # Sessions live in memory, one repository per interface (a CLI process, a browser tab), until roadmap step 1
+    repository = InMemorySessionRepositoryAdapter()
     sessions = SessionService(
         system_message=settings.system_message,
         memory_policy=policy,
+        sessions=repository,
         retrieval=knowledge.retrieval,
     )
     answering = AnsweringService(
         chat_model=chat_model,
-        sessions=sessions,
+        sessions=repository,
         retrieval=knowledge.retrieval,
         summarising=SummarisingService(chat_model=chat_model),
     )

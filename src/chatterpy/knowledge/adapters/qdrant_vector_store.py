@@ -71,6 +71,27 @@ class QdrantVectorStoreAdapter:
         """The k chunks of a collection closest to the query, creating the collection if needed."""
         return [document.page_content for document in self._store(collection).similarity_search(query=query, k=k)]
 
+    def delete_collection(self, collection: str) -> None:
+        """
+        Delete a collection and its chunks, if it exists.
+
+        A storage folder that does not exist yet has no collections, so it is not created just to delete one. If the
+        client was opened only for this, it is released again, so the folder stays free for other processes
+        (DataWaeve).
+        """
+        self._stores.pop(collection, None)
+        opened_here: bool = self._client is None
+        if opened_here and not os.path.isdir(self._path):
+            return
+        client = self._open_client()
+        try:
+            if client.collection_exists(collection_name=collection):
+                client.delete_collection(collection_name=collection)
+                self._logger.info(f"Qdrant collection {collection} deleted.")
+        finally:
+            if opened_here:
+                self.close()
+
     def close(self) -> None:
         """Release this adapter's reference to the shared Qdrant client, closing it once unused."""
         if self._client is None:

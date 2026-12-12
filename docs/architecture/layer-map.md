@@ -14,7 +14,7 @@ chatterpy/
 │   │   ├── domain/                    # Session, Message, SessionSettings, MemoryPolicy
 │   │   ├── application/               # SessionService, AnsweringService, SummarisingService
 │   │   ├── ports/                     # SessionRepositoryPort, RetrievalPort
-│   │   └── adapters/                  # SQLite and in-memory session repository adapters
+│   │   └── adapters/                  # InMemorySessionRepositoryAdapter; SQLite in roadmap step 1
 │   ├── knowledge/                     # bounded context: knowledge spaces, sources, retrieval
 │   │   ├── domain/                    # KnowledgeSpace, Source, SourceStatus
 │   │   ├── application/               # IngestionService, RetrievalService, SourceService

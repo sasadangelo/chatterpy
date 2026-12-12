@@ -2,170 +2,117 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
-import uuid
-
 from chatterpy.conversation.domain.memory_policy import MemoryPolicy
 from chatterpy.conversation.domain.message import Message
 from chatterpy.conversation.domain.session import Session
 from chatterpy.conversation.ports.retrieval import RetrievalPort
+from chatterpy.conversation.ports.session_repository import SessionRepositoryPort
 from chatterpy.core import LoggerManager
+
+
+class SessionNotFoundError(LookupError):
+    """No session has the given ID."""
+
+    def __init__(self, session_id: str) -> None:
+        super().__init__(f"Session not found: {session_id}")
+        self.session_id: str = session_id
 
 
 class SessionService:
     """
-    Manages the chat sessions of one interface (a CLI process or a browser tab) and the current one.
+    Creates, lists, renames, clears and deletes sessions.
 
-    Each session maintains its own conversation history and unique identifier, and owns one knowledge space in the
-    Knowledge context, with the same ID. The current session will move to the interfaces in migration step 0.7.
+    Every operation names its session: which session a person is looking at is kept by the interface (the CLI, a
+    browser tab), not here. Each session owns one knowledge space in the Knowledge context, with the same ID.
     """
 
     def __init__(
         self,
         system_message: str,
         memory_policy: MemoryPolicy,
+        sessions: SessionRepositoryPort,
         retrieval: RetrievalPort,
     ) -> None:
         """
-        Initialize the service with a first, current session.
-
         Args:
             system_message: The system prompt that defines the AI's behavior for all sessions
             memory_policy: Which part of each session's history the model receives
-            retrieval: The Knowledge context, to create each session's knowledge space
+            sessions: Where the sessions are kept
+            retrieval: The Knowledge context, to create and delete each session's knowledge space
         """
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
         self._system_message: str = system_message
         self._memory_policy: MemoryPolicy = memory_policy
+        self._sessions: SessionRepositoryPort = sessions
         self._retrieval: RetrievalPort = retrieval
-        self._sessions: dict[str, Session] = {}
-        self._current_session_id: str | None = None
 
-        # Create the first default session
-        self._add_session()
-        self._logger.info("SessionService initialized")
-
-    def _add_session(self, session_id: str | None = None, session_name: str | None = None) -> Session:
-        """
-        Create a session and its knowledge space; the first session becomes the current one.
-
-        A session owns exactly one knowledge space: the knowledge space ID is always the session ID, so the Qdrant
-        collection for a session (`ks_{session_id}`) can be derived deterministically by any process, without shared
-        runtime state.
-        """
-        session_id = session_id if session_id else str(uuid.uuid4())
-
-        # The knowledge space shares the session's ID: 1 session = 1 knowledge space
-        self._retrieval.create_knowledge_space(knowledge_space_id=session_id)
-
-        session = Session(
-            system_message=self._system_message,
-            memory_policy=self._memory_policy,
-            session_id=session_id,
-            session_name=session_name,
-            knowledge_space_id=session_id,
-        )
-        self._sessions[session.session_id] = session
-
-        # Set as current session if it's the first one or no current session exists
-        if self._current_session_id is None:
-            self._current_session_id = session.session_id
-
-        self._logger.info(
-            f"Session created: {session.session_id} ({session.session_name}) "
-            f"with knowledge space: {session.knowledge_space_id}"
-        )
+    def create_session(self) -> Session:
+        """Create a session with the default name, and its knowledge space with the same ID."""
+        session = Session(system_message=self._system_message, memory_policy=self._memory_policy)
+        self._retrieval.create_knowledge_space(knowledge_space_id=session.knowledge_space_id)
+        self._sessions.save(session)
+        self._logger.info(f"Session created: {session.id} with knowledge space {session.knowledge_space_id}")
         return session
 
-    def create_session(self) -> str:
+    def get_session(self, session_id: str) -> Session:
         """
-        Create a new session and switch to it.
+        The session with this ID.
 
-        Returns:
-            The ID of the newly created session
+        Raises:
+            SessionNotFoundError: If there is none
         """
-        session = self._add_session()
-        self.switch_session(session.session_id)
-        self._logger.info(f"Created and switched to new session: {session.session_id}")
-        return session.session_id
+        session: Session | None = self._sessions.get(session_id)
+        if session is None:
+            raise SessionNotFoundError(session_id)
+        return session
 
-    def get_session(self, session_id: str) -> Session | None:
-        """The session with this ID, or None."""
-        return self._sessions.get(session_id)
+    def list_sessions(self) -> list[Session]:
+        """All sessions, oldest first."""
+        return self._sessions.list()
 
-    def get_current_session(self) -> Session | None:
-        """The current session, or None if there is none."""
-        if self._current_session_id is None:
-            return None
-        return self._sessions.get(self._current_session_id)
-
-    def get_session_id(self) -> str | None:
-        """The ID of the current session, or None if there is none."""
-        return self._current_session_id
-
-    def switch_session(self, session_id: str) -> bool:
+    def rename_session(self, session_id: str, name: str) -> Session:
         """
-        Switch to a different session.
+        Rename a session.
 
-        Args:
-            session_id: The ID of the session to switch to
-
-        Returns:
-            True if the switch was successful, False if the session doesn't exist
+        Raises:
+            SessionNotFoundError: If there is no session with this ID
+            ValueError: If the name is empty
         """
-        if session_id in self._sessions:
-            self._current_session_id = session_id
-            self._logger.info(f"Switched to session: {session_id}")
-            return True
-        self._logger.warning(f"Session not found: {session_id}")
-        return False
+        session: Session = self.get_session(session_id)
+        session.rename(name)
+        self._sessions.save(session)
+        self._logger.info(f"Session {session.id} renamed to: {session.name}")
+        return session
 
-    def delete_session(self, session_id: str) -> bool:
+    def delete_session(self, session_id: str) -> None:
         """
-        Delete a session by its ID. The last session cannot be deleted.
+        Delete a session and its knowledge space, with the knowledge space's documents.
 
-        Args:
-            session_id: The unique session identifier
-
-        Returns:
-            True if the session was deleted, False if it doesn't exist or is the last one
+        Raises:
+            SessionNotFoundError: If there is no session with this ID
         """
-        if session_id not in self._sessions:
-            self._logger.warning(f"Cannot delete session: {session_id} not found")
-            return False
+        session: Session = self.get_session(session_id)
+        self._sessions.delete(session.id)
+        self._retrieval.delete_knowledge_space(knowledge_space_id=session.knowledge_space_id)
+        self._logger.info(f"Session deleted: {session.id}, with its knowledge space")
 
-        # Don't allow deleting the last session
-        if len(self._sessions) == 1:
-            self._logger.warning("Cannot delete the last session")
-            return False
+    def clear_conversation(self, session_id: str) -> None:
+        """
+        Empty a session's history; its name and documents stay.
 
-        # If deleting the current session, switch to another one
-        if session_id == self._current_session_id:
-            self._current_session_id = next(sid for sid in self._sessions if sid != session_id)
+        Raises:
+            SessionNotFoundError: If there is no session with this ID
+        """
+        session: Session = self.get_session(session_id)
+        session.conversation.clear_history()
+        self._sessions.save(session)
+        self._logger.info(f"Conversation cleared: {session.id}")
 
-        del self._sessions[session_id]
-        self._logger.info(f"Session deleted: {session_id}")
-        return True
+    def get_messages(self, session_id: str) -> list[Message]:
+        """
+        A session's history, oldest first.
 
-    def list_sessions(self) -> list[dict[str, str]]:
-        """All sessions, as dictionaries with their ID and name."""
-        return [{"id": session.session_id, "name": session.session_name} for session in self._sessions.values()]
-
-    def get_session_count(self) -> int:
-        """The number of sessions."""
-        return len(self._sessions)
-
-    def clear_conversation(self) -> None:
-        """Clear the conversation history of the current session."""
-        current_session = self.get_current_session()
-        if current_session is not None:
-            current_session.conversation.clear_history()
-
-    def get_messages(self) -> list[Message]:
-        """The messages of the current session's conversation."""
-        current_session = self.get_current_session()
-        return current_session.conversation.get_full_history() if current_session else []
-
-    def get_message_count(self) -> int:
-        """The number of messages in the current session's conversation."""
-        current_session = self.get_current_session()
-        return current_session.conversation.get_message_count() if current_session else 0
+        Raises:
+            SessionNotFoundError: If there is no session with this ID
+        """
+        return self.get_session(session_id).conversation.get_full_history()

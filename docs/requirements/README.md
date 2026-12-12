@@ -47,7 +47,8 @@ candidate for a fix or a roadmap item.
 3. **DataWaeve does not check the session ID.** Any value of `--session` is accepted and creates a new, unreachable
    knowledge space if it does not match a live session (JS-018).
 4. **Deleted sessions leave their documents on disk.** Deleting a session does not remove its knowledge space from
-   the vector store, and nothing can reach it afterwards (JS-008).
+   the vector store, and nothing can reach it afterwards (JS-008). _Fixed in migration step 0.7: the knowledge space
+   and its collection are deleted with the session._
 5. **Re-ingesting duplicates content.** Ingesting the same document twice stores its chunks twice, which skews
    retrieval (JS-009, JS-010, JS-018).
 6. **No list of a session's documents.** The user cannot see or remove what has been ingested into a session.
@@ -58,7 +59,8 @@ candidate for a fix or a roadmap item.
 9. **Provider errors stop the CLI.** If the model provider is unreachable or fails during an answer, the CLI exits
    with a stack trace, and the question stays in the history without an answer (JS-001).
 10. **The CLI does not release the vector store on exit.** The cleanup code on exit refers to an attribute that no
-    longer exists, so it never runs; the operating system releases the lock when the process ends.
+    longer exists, so it never runs; the operating system releases the lock when the process ends. _Fixed in
+    migration step 0.3: the CLI closes the retrieval service on exit._
 11. **The summary memory calls the model on every turn.** Once the history has more than four messages, every
     question triggers an extra call to summarise the older messages, in English (JS-016).
 12. **Retrieval runs on every question, with the question as it is.** With RAG enabled, every question, even a
@@ -80,10 +82,11 @@ candidate for a fix or a roadmap item.
 
 ## Change Log
 
-| Version | Date       | Change                                                             |
-| ------- | ---------- | ------------------------------------------------------------------ |
-| 0.1     | 2026-12-05 | Initial requirements, reverse-engineered from Chatterpy 0.2.0      |
-| 0.2     | 2026-12-11 | Known limitation 12: retrieval on every question                   |
-| 0.3     | 2026-12-12 | Known limitation 1 fixed by migration step 0.6                     |
-| 0.4     | 2026-12-12 | Known limitation 13: no policy knows the model's context limit     |
-| 0.5     | 2026-12-12 | "Memory strategy" becomes "memory policy", as in the domain design |
+| Version | Date       | Change                                                                                              |
+| ------- | ---------- | --------------------------------------------------------------------------------------------------- |
+| 0.1     | 2026-12-05 | Initial requirements, reverse-engineered from Chatterpy 0.2.0                                       |
+| 0.2     | 2026-12-11 | Known limitation 12: retrieval on every question                                                    |
+| 0.3     | 2026-12-12 | Known limitation 1 fixed by migration step 0.6                                                      |
+| 0.4     | 2026-12-12 | Known limitation 13: no policy knows the model's context limit                                      |
+| 0.5     | 2026-12-12 | "Memory strategy" becomes "memory policy", as in the domain design                                  |
+| 0.6     | 2026-12-12 | Known limitations 4 and 10 fixed; JS-008: the last session can be deleted, and a new one is created |

@@ -21,6 +21,10 @@ class RetrievalPort(Protocol):
         """Create the knowledge space of a new session."""
         ...
 
+    def delete_knowledge_space(self, knowledge_space_id: str) -> None:
+        """Delete the knowledge space of a deleted session, with its documents."""
+        ...
+
     def retrieve(self, knowledge_space_id: str, question: str) -> list[str] | None:
         """The chunks of a knowledge space closest to a question, or None when there is nothing to use."""
         ...

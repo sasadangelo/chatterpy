@@ -2,9 +2,11 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
-"""Characterisation tests: how a session is named from the first message (Chatterpy 0.2.0)."""
+"""How a session is named: from the first message (Chatterpy 0.2.0 rule), or renamed by its owner."""
 
 import uuid
+
+import pytest
 
 from chatterpy.conversation.domain.memory_policy import MemoryPolicy
 from chatterpy.conversation.domain.session import Session
@@ -17,56 +19,88 @@ def make_session() -> Session:
 def test_new_session_has_default_name_and_uuid() -> None:
     session = make_session()
 
-    assert session.session_name == "Nuova chat"
-    assert uuid.UUID(session.session_id)
+    assert session.name == "Nuova chat"
+    assert uuid.UUID(session.id)
 
 
 def test_short_message_becomes_the_name() -> None:
     session = make_session()
 
-    session.update_name_from_user_message("What is RAG?")
+    session.name_from_first_message("What is RAG?")
 
-    assert session.session_name == "What is RAG"
+    assert session.name == "What is RAG"
 
 
 def test_whitespace_is_collapsed() -> None:
     session = make_session()
 
-    session.update_name_from_user_message("  Hello\n\tworld   again  ")
+    session.name_from_first_message("  Hello\n\tworld   again  ")
 
-    assert session.session_name == "Hello world again"
+    assert session.name == "Hello world again"
 
 
 def test_long_message_is_cut_at_40_characters_with_ellipsis() -> None:
     session = make_session()
     message = "Explain the difference between a vector store and a relational database"
 
-    session.update_name_from_user_message(message)
+    session.name_from_first_message(message)
 
-    assert session.session_name == message[:40].rstrip(" ,.;:!?") + "..."
-    assert len(session.session_name) <= 43
+    assert session.name == message[:40].rstrip(" ,.;:!?") + "..."
+    assert len(session.name) <= 43
 
 
 def test_blank_message_keeps_the_default_name() -> None:
     session = make_session()
 
-    session.update_name_from_user_message(" \n\t ")
+    session.name_from_first_message(" \n\t ")
 
-    assert session.session_name == "Nuova chat"
+    assert session.name == "Nuova chat"
 
 
 def test_only_the_first_message_names_the_session() -> None:
     session = make_session()
 
-    session.update_name_from_user_message("First question")
-    session.update_name_from_user_message("Second question")
+    session.name_from_first_message("First question")
+    session.name_from_first_message("Second question")
 
-    assert session.session_name == "First question"
+    assert session.name == "First question"
 
 
 def test_explicit_name_is_never_replaced() -> None:
-    session = Session(system_message="sys", memory_policy=MemoryPolicy(), session_name="My chat")
+    session = Session(system_message="sys", memory_policy=MemoryPolicy(), name="My chat")
 
-    session.update_name_from_user_message("A question")
+    session.name_from_first_message("A question")
 
-    assert session.session_name == "My chat"
+    assert session.name == "My chat"
+
+
+def test_rename_uses_the_same_rule() -> None:
+    session = make_session()
+
+    session.rename("  My\n  research   notes  ")
+
+    assert session.name == "My research notes"
+
+
+def test_rename_after_the_first_message() -> None:
+    session = make_session()
+    session.name_from_first_message("A question")
+
+    session.rename("Chosen")
+
+    assert session.name == "Chosen"
+
+
+def test_empty_rename_is_refused() -> None:
+    session = make_session()
+
+    with pytest.raises(ValueError):
+        session.rename(" \t ")
+
+    assert session.name == "Nuova chat"
+
+
+def test_knowledge_space_has_the_session_id() -> None:
+    session = make_session()
+
+    assert session.knowledge_space_id == session.id

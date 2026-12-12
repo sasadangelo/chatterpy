@@ -16,6 +16,7 @@ class FakeRetrieval:
         self.enabled = enabled
         self.chunks = chunks
         self.created: list[str] = []
+        self.deleted: list[str] = []
         self.questions: list[tuple[str, str]] = []
 
     def is_enabled(self) -> bool:
@@ -23,6 +24,9 @@ class FakeRetrieval:
 
     def create_knowledge_space(self, knowledge_space_id: str) -> None:
         self.created.append(knowledge_space_id)
+
+    def delete_knowledge_space(self, knowledge_space_id: str) -> None:
+        self.deleted.append(knowledge_space_id)
 
     def retrieve(self, knowledge_space_id: str, question: str) -> list[str] | None:
         self.questions.append((knowledge_space_id, question))
@@ -61,6 +65,9 @@ class InMemoryVectorStore:
     def search(self, collection: str, query: str, k: int) -> list[str]:
         self.searches.append((collection, query, k))
         return self.collections.get(collection, [])[:k]
+
+    def delete_collection(self, collection: str) -> None:
+        self.collections.pop(collection, None)
 
     def close(self) -> None:
         self.closed = True

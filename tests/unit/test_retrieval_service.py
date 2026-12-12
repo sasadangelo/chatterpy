@@ -63,3 +63,14 @@ def test_close_releases_the_vector_store() -> None:
     service.close()
 
     assert store.closed
+
+
+def test_deleting_a_knowledge_space_deletes_its_collection() -> None:
+    service, store = make()
+    service.create_knowledge_space(KS_ID)
+    service.store_chunks(KS_ID, ["a"])
+
+    service.delete_knowledge_space(KS_ID)
+
+    assert service.get_knowledge_space(KS_ID) is None
+    assert COLLECTION not in store.collections

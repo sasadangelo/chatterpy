@@ -4,121 +4,100 @@
 # -----------------------------------------------------------------------------
 import re
 import uuid
+from datetime import UTC, datetime
 
 from chatterpy.conversation.domain.conversation import Conversation
 from chatterpy.conversation.domain.memory_policy import MemoryPolicy
-from chatterpy.core import LoggerManager
 
 
 class Session:
     """
-    Manages a chat session with a unique identifier.
+    One conversation thread, with its name and its knowledge space: the root of the Session aggregate.
 
-    This class encapsulates a conversation with a unique session ID,
-    preparing the architecture for future multi-conversation support.
-    Each session can be associated with a knowledge space for RAG functionality.
+    The session owns its Conversation and the rules on its name. Its knowledge space, in the Knowledge context, has
+    the same ID, so it is referred to by ID only.
     """
 
     DEFAULT_NAME = "Nuova chat"
+    NAME_LENGTH = 40
 
     def __init__(
         self,
         system_message: str,
         memory_policy: MemoryPolicy,
         session_id: str | None = None,
-        session_name: str | None = None,
-        knowledge_space_id: str | None = None,
+        name: str | None = None,
+        created_at: datetime | None = None,
     ) -> None:
         """
-        Initialize a session with a unique ID and conversation.
-
         Args:
             system_message: The system prompt that defines the AI's behavior
             memory_policy: Decides which part of the history is sent to the model
-            session_id: Optional session ID. If not provided, a new UUID will be generated
-            session_name: Optional session name. If not provided, a default name is used
-            knowledge_space_id: Optional knowledge space ID for RAG functionality
+            session_id: The session ID; a new UUID if not given
+            name: The session name; the default name if not given
+            created_at: When the session was created; now if not given
         """
-        self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
-        self._session_id: str = session_id if session_id else str(uuid.uuid4())
-        self._session_name: str = session_name if session_name else self.DEFAULT_NAME
-        self._knowledge_space_id: str | None = knowledge_space_id
+        self._id: str = session_id if session_id else str(uuid.uuid4())
+        self._name: str = name if name else self.DEFAULT_NAME
+        self._created_at: datetime = created_at if created_at else datetime.now(UTC)
         self._conversation: Conversation = Conversation(system_message=system_message, memory_policy=memory_policy)
 
-        self._logger.info(
-            f"Session created with ID: {self._session_id}, name: {self._session_name}, "
-            f"knowledge_space_id: {self._knowledge_space_id}"
-        )
+    @property
+    def id(self) -> str:
+        return self._id
 
     @property
-    def session_id(self) -> str:
-        """
-        Get the session ID.
-
-        Returns:
-            The unique session identifier
-        """
-        return self._session_id
+    def name(self) -> str:
+        return self._name
 
     @property
-    def session_name(self) -> str:
-        """
-        Get the session name.
-
-        Returns:
-            The session display name
-        """
-        return self._session_name
+    def knowledge_space_id(self) -> str:
+        """The ID of the session's knowledge space: the same value as the session ID."""
+        return self._id
 
     @property
-    def knowledge_space_id(self) -> str | None:
-        """
-        Get the knowledge space ID associated with this session.
-
-        Returns:
-            The knowledge space ID or None if not set
-        """
-        return self._knowledge_space_id
-
-    @knowledge_space_id.setter
-    def knowledge_space_id(self, value: str | None) -> None:
-        """
-        Set the knowledge space ID for this session.
-
-        Args:
-            value: The knowledge space ID to associate with this session
-        """
-        self._knowledge_space_id = value
-        self._logger.info(f"Session {self._session_id} knowledge_space_id set to: {value}")
+    def created_at(self) -> datetime:
+        return self._created_at
 
     @property
     def conversation(self) -> Conversation:
-        """
-        Get the conversation associated with this session.
-
-        Returns:
-            The Conversation object
-        """
         return self._conversation
 
-    def update_name_from_user_message(self, message: str) -> None:
+    def name_from_first_message(self, message: str) -> bool:
         """
-        Update the session name from the first meaningful user message.
+        Name the session from its first non-empty message, if it still has the default name.
 
-        Args:
-            message: The user message used to derive the session name
+        Whitespace is collapsed, the text is cut at 40 characters plus "..." and trailing punctuation is removed.
+
+        Returns:
+            Whether the name changed
         """
-        if self._session_name != self.DEFAULT_NAME:
-            return
+        if self._name != self.DEFAULT_NAME:
+            return False
+        name: str = self._shorten(message)
+        if not name:
+            return False
+        self._name = name
+        return True
 
-        cleaned_message: str = re.sub(pattern=r"[\r\n\t]+", repl=" ", string=message)
-        cleaned_message = " ".join(cleaned_message.strip().split())
-        if not cleaned_message:
-            return
-        session_name: str = cleaned_message[:40].rstrip(" ,.;:!?")
-        if len(cleaned_message) > 40:
-            session_name += "..."
+    def rename(self, name: str) -> None:
+        """
+        Give the session a name chosen by its owner, shortened by the same rule as the automatic name.
 
-        if session_name:
-            self._session_name = session_name
-            self._logger.info(f"Session {self._session_id} renamed to: {self._session_name}")
+        Raises:
+            ValueError: If the name is empty
+        """
+        shortened: str = self._shorten(name)
+        if not shortened:
+            raise ValueError("A session name cannot be empty")
+        self._name = shortened
+
+    @classmethod
+    def _shorten(cls, text: str) -> str:
+        cleaned: str = " ".join(re.sub(pattern=r"[\r\n\t]+", repl=" ", string=text).split())
+        if not cleaned:
+            return ""
+        name: str = cleaned[: cls.NAME_LENGTH].rstrip(" ,.;:!?")
+        if name and len(cleaned) > cls.NAME_LENGTH:
+            name += "..."
+        return name

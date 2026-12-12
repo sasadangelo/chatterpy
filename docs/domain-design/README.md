@@ -193,15 +193,12 @@ frontend, CLI), and every request names its session explicitly
 
 Where Chatterpy 0.2.0 differed from this model, and the [migration step](../architecture-migration.md) that aligns it.
 
-| Model                                          | Chatterpy 0.2.0                                                    | Migration step | Status                                           |
-| ---------------------------------------------- | ------------------------------------------------------------------ | -------------- | ------------------------------------------------ |
-| Configuration passed by the composition root   | Global `chatterpy_config` read by 18 modules                       | 0.2            | Done                                             |
-| Each context in its own package, with ports    | `chatbot/`, `rag/`, `protocols/`, `memory/`, ...                   | 0.3–0.6        | Done                                             |
-| Message is a domain type                       | LangChain `HumanMessage`, `AIMessage`, `SystemMessage`             | 0.6            | Done                                             |
-| Retrieved context is not stored                | Stored in the history as a `SystemMessage` on every question       | 0.6            | Done                                             |
-| Session is the aggregate root                  | `SessionManager` holds all sessions and the current one, in memory | 0.3, 0.7       | `SessionService` still holds the current session |
-| Deleting a session deletes its knowledge space | The collection stays on disk                                       | 0.7            | To do                                            |
-| Sessions and knowledge spaces have an owner    | No users                                                           | 4              | To do                                            |
+| Model                                        | Chatterpy 0.2.0                                              | Migration step | Status |
+| -------------------------------------------- | ------------------------------------------------------------ | -------------- | ------ | --- | ----------------------------- | ------------------------------------------------------------------ | -------- | ---- | --- | ---------------------------------------------- | ---------------------------- | --- | ---- | --- | ------------------------------------------- | -------- | --- | ----- |
+| Configuration passed by the composition root | Global `chatterpy_config` read by 18 modules                 | 0.2            | Done   |
+| Each context in its own package, with ports  | `chatbot/`, `rag/`, `protocols/`, `memory/`, ...             | 0.3–0.6        | Done   |
+| Message is a domain type                     | LangChain `HumanMessage`, `AIMessage`, `SystemMessage`       | 0.6            | Done   |
+| Retrieved context is not stored              | Stored in the history as a `SystemMessage` on every question | 0.6            | Done   |     | Session is the aggregate root | `SessionManager` holds all sessions and the current one, in memory | 0.3, 0.7 | Done |     | Deleting a session deletes its knowledge space | The collection stays on disk | 0.7 | Done |     | Sessions and knowledge spaces have an owner | No users | 4   | To do |
 
 ## Open Questions
 
@@ -222,3 +219,4 @@ Where Chatterpy 0.2.0 differed from this model, and the [migration step](../arch
 | 0.3     | 2026-12-07 | Value objects kept only where they group values or have variants (5 instead of 11); session name, IDs, chunks, system message become plain attributes                                                                                                                            |
 | 0.4     | 2026-12-12 | MemoryPolicy chooses the messages to keep and to summarise (`select`); the Summarising service writes the summary; Conversation no longer builds the prompt                                                                                                                      |
 | 0.5     | 2026-12-12 | Domain model drawn by bounded context; RetrievalSettings, ModelSettings and the Model Gateway's ChatMessage in the diagram (6 value objects); design decision 13; status of each difference from 0.2.0                                                                           |
+| 0.6     | 2026-12-12 | Migration step 0.7: Session is the aggregate root in the code, kept by a SessionRepositoryPort; deleting a session deletes its knowledge space                                                                                                                                   |

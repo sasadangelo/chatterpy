@@ -164,14 +164,18 @@ limitation 1 is closed.
 
 - `Session` becomes the aggregate root: it owns its name rule (`name_from_first_message`, `rename`) and its
   Conversation.
-- `conversation/ports/session_repository.py`: `SessionRepositoryPort` (add, get, list, delete), with
-  `InMemorySessionRepositoryAdapter`.
+- `conversation/ports/session_repository.py`: `SessionRepositoryPort` (save — add or update —, get, list, delete),
+  with `conversation/adapters/in_memory_session_repository.py` → `InMemorySessionRepositoryAdapter`.
   `SessionManager` disappears: its list of sessions becomes the repository, its "current session" moves to the
-  interfaces.
-- `SessionService` takes a session ID in every operation; "switch" is removed. The chat CLI keeps the selected session
-  in a variable, Streamlit in its session state. Each interface creates a session when the list is empty.
+  interfaces. `AnsweringService` loads and saves the session through the repository.
+- `SessionService` and `AnsweringService` take a session ID in every operation, and raise `SessionNotFoundError` for an
+  unknown one; "switch" and the "last session cannot be deleted" rule are removed. The chat CLI keeps the selected
+  session in a variable, Streamlit in its session state. Each interface creates a session when the list is empty,
+  also after its last session is deleted.
 - Deleting a session also deletes its knowledge space and its vector store collection (fixes
-  [known limitation 4](requirements/README.md#known-limitations)). `VectorStorePort` gains delete collection.
+  [known limitation 4](requirements/README.md#known-limitations)). `RetrievalPort` gains delete knowledge space,
+  `VectorStorePort` delete collection. A Qdrant client opened only to delete a collection is released again, so a chat
+  with RAG disabled still leaves the folder free for DataWaeve.
 
 **Done when:** no service holds a current session; the application services match the
 [domain design](domain-design/README.md) except for ownership; step 1 only has to add SQLite adapters.
@@ -274,28 +278,28 @@ same service, and the same user token is accepted by all three.
 
 Where today's code ends up. Paths on the right are under `src/chatterpy/` unless they start with `clients/`.
 
-| Today (`src/`)                                   | Target                                                                                                                              | Step   |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| `chatbot/chatbot.py`                             | `conversation/application/{session_service,answering_service}.py`, `knowledge/application/{ingestion_service,retrieval_service}.py` | 0.3    |
-| `chatbot/session.py`                             | `conversation/domain/session.py`                                                                                                    | 0.3    |
-| `chatbot/session_manager.py`                     | `conversation/application/session_service.py`; `SessionRepositoryPort` in step 0.7                                                  | 0.3, 1 |
-| `chatbot/conversation.py`                        | `conversation/domain/conversation.py`                                                                                               | 0.3    |
-| `memory/`                                        | `conversation/domain/memory_policy.py` (buffer, window); summary in `conversation/application`                                      | 0.6    |
-| `protocols/protocol.py`, `protocol_factory.py`   | `model_gateway/ports/chat_model.py`, `model_gateway/adapters/factory.py`                                                            | 0.5    |
-| `protocols/{ollama,openai,watsonx}_protocol.py`  | `model_gateway/adapters/{ollama,openai,watsonx}_chat_model.py`                                                                      | 0.5    |
-| `embeddings/`                                    | `model_gateway/ports/embedding_model.py`, `model_gateway/adapters/ollama_embedding_model.py`                                        | 0.5    |
-| `rag/knowledge_space.py`                         | `knowledge/domain/knowledge_space.py`                                                                                               | 0.3    |
-| `rag/rag.py`                                     | `knowledge/application/retrieval_service.py`                                                                                        | 0.3    |
-| `databases/db.py`                                | `knowledge/ports/vector_store.py`                                                                                                   | 0.4    |
-| `databases/qdrant_db.py`                         | `knowledge/adapters/qdrant_vector_store.py`                                                                                         | 0.4    |
-| `datasources/data_source.py`                     | `knowledge/domain/source.py`, `knowledge/ports/{source_loader,text_splitter}.py`                                                    | 0.4    |
-| `datasources/{pdf,wikipedia}_source.py`          | `knowledge/adapters/{pdf,wikipedia}_source_loader.py`                                                                               | 0.4    |
-| `datawaeve/ingestion_service.py`                 | `knowledge/application/ingestion_service.py`                                                                                        | 0.3    |
-| `datawaeve/datawaeve_cli.py`, `datawaeve_app.py` | `interfaces/datawaeve/`, then `clients/cli/`                                                                                        | 0.3, 3 |
-| `chatterpy_app.py`                               | `interfaces/cli/`, then replaced by the `golem` CLI                                                                                 | 0.3, 3 |
-| `chatterpy_gui.py`, `gui/`                       | `interfaces/streamlit/`, removed in step 5                                                                                          | 0.3, 5 |
-| `core/config.py`, `core/log.py`                  | `core/` (no import-time settings instance), `bootstrap.py`                                                                          | 0.2    |
-| `config.yaml`                                    | project root, path overridable with `CHATTERPY_CONFIG`                                                                              | 0.2    |
+| Today (`src/`)                                   | Target                                                                                                                              | Step     |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `chatbot/chatbot.py`                             | `conversation/application/{session_service,answering_service}.py`, `knowledge/application/{ingestion_service,retrieval_service}.py` | 0.3      |
+| `chatbot/session.py`                             | `conversation/domain/session.py`                                                                                                    | 0.3      |
+| `chatbot/session_manager.py`                     | `conversation/application/session_service.py`; `SessionRepositoryPort` in step 0.7                                                  | 0.3, 0.7 |
+| `chatbot/conversation.py`                        | `conversation/domain/conversation.py`                                                                                               | 0.3      |
+| `memory/`                                        | `conversation/domain/memory_policy.py` (buffer, window); summary in `conversation/application`                                      | 0.6      |
+| `protocols/protocol.py`, `protocol_factory.py`   | `model_gateway/ports/chat_model.py`, `model_gateway/adapters/factory.py`                                                            | 0.5      |
+| `protocols/{ollama,openai,watsonx}_protocol.py`  | `model_gateway/adapters/{ollama,openai,watsonx}_chat_model.py`                                                                      | 0.5      |
+| `embeddings/`                                    | `model_gateway/ports/embedding_model.py`, `model_gateway/adapters/ollama_embedding_model.py`                                        | 0.5      |
+| `rag/knowledge_space.py`                         | `knowledge/domain/knowledge_space.py`                                                                                               | 0.3      |
+| `rag/rag.py`                                     | `knowledge/application/retrieval_service.py`                                                                                        | 0.3      |
+| `databases/db.py`                                | `knowledge/ports/vector_store.py`                                                                                                   | 0.4      |
+| `databases/qdrant_db.py`                         | `knowledge/adapters/qdrant_vector_store.py`                                                                                         | 0.4      |
+| `datasources/data_source.py`                     | `knowledge/domain/source.py`, `knowledge/ports/{source_loader,text_splitter}.py`                                                    | 0.4      |
+| `datasources/{pdf,wikipedia}_source.py`          | `knowledge/adapters/{pdf,wikipedia}_source_loader.py`                                                                               | 0.4      |
+| `datawaeve/ingestion_service.py`                 | `knowledge/application/ingestion_service.py`                                                                                        | 0.3      |
+| `datawaeve/datawaeve_cli.py`, `datawaeve_app.py` | `interfaces/datawaeve/`, then `clients/cli/`                                                                                        | 0.3, 3   |
+| `chatterpy_app.py`                               | `interfaces/cli/`, then replaced by the `golem` CLI                                                                                 | 0.3, 3   |
+| `chatterpy_gui.py`, `gui/`                       | `interfaces/streamlit/`, removed in step 5                                                                                          | 0.3, 5   |
+| `core/config.py`, `core/log.py`                  | `core/` (no import-time settings instance), `bootstrap.py`                                                                          | 0.2      |
+| `config.yaml`                                    | project root, path overridable with `CHATTERPY_CONFIG`                                                                              | 0.2      |
 
 ## Risks
 
@@ -309,16 +313,17 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 
 ## Change Log
 
-| Version | Date       | Change                                                                                                                                                       |
-| ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0.1     | 2026-12-05 | Initial migration plan                                                                                                                                       |
-| 0.2     | 2026-12-07 | Tools from the tech stack added to the steps                                                                                                                 |
-| 0.3     | 2026-12-07 | Step 0 reaches the domain model too: new sub-step 0.7 (Session aggregate, selection in the interfaces, knowledge space deleted with its session)             |
-| 0.4     | 2026-12-07 | Lessons renumbered: step 0 is lesson 12 (release 0.4.0; 0.3.0 is intermediate), steps 1–5 are lessons 13–18                                                  |
-| 0.5     | 2026-12-07 | Step 0.4 done; ports end in `Port`, adapters in `Adapter`; `memory/` moves in 0.6, not 0.3                                                                   |
-| 0.6     | 2026-12-07 | Golem alignment: Chat API follows Golem's contract (step 3), shared web client (step 5), new step 6: Knowledge and Identity move to Golem (ADR-014, ADR-015) |
-| 0.7     | 2026-12-11 | Step 0.5 done: Model Gateway ports and adapters, `rag.embedding_api_url`                                                                                     |
-| 0.8     | 2026-12-11 | Embeddings through `langchain_ollama` with a dedicated embedding model (`embeddinggemma-2:570m`, 768 dimensions): Ollama no longer embeds with chat models   |
-| 0.9     | 2026-12-11 | Step 2 adds a relevance threshold for retrieval (P11, known limitation 12); step 6 closes it with agentic RAG                                                |
-| 1.0     | 2026-12-12 | Step 0.6 done: `Message` and `MemoryPolicy` in Conversation, `ChatMessage` in the Model Gateway, `SummarisingService`; `memory/` removed                     |
-| 1.1     | 2026-12-12 | Step 2 adds a token budget for the prompt (P12, known limitation 13)                                                                                         |
+| Version | Date       | Change                                                                                                                                                           |
+| ------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.1     | 2026-12-05 | Initial migration plan                                                                                                                                           |
+| 0.2     | 2026-12-07 | Tools from the tech stack added to the steps                                                                                                                     |
+| 0.3     | 2026-12-07 | Step 0 reaches the domain model too: new sub-step 0.7 (Session aggregate, selection in the interfaces, knowledge space deleted with its session)                 |
+| 0.4     | 2026-12-07 | Lessons renumbered: step 0 is lesson 12 (release 0.4.0; 0.3.0 is intermediate), steps 1–5 are lessons 13–18                                                      |
+| 0.5     | 2026-12-07 | Step 0.4 done; ports end in `Port`, adapters in `Adapter`; `memory/` moves in 0.6, not 0.3                                                                       |
+| 0.6     | 2026-12-07 | Golem alignment: Chat API follows Golem's contract (step 3), shared web client (step 5), new step 6: Knowledge and Identity move to Golem (ADR-014, ADR-015)     |
+| 0.7     | 2026-12-11 | Step 0.5 done: Model Gateway ports and adapters, `rag.embedding_api_url`                                                                                         |
+| 0.8     | 2026-12-11 | Embeddings through `langchain_ollama` with a dedicated embedding model (`embeddinggemma-2:570m`, 768 dimensions): Ollama no longer embeds with chat models       |
+| 0.9     | 2026-12-11 | Step 2 adds a relevance threshold for retrieval (P11, known limitation 12); step 6 closes it with agentic RAG                                                    |
+| 1.0     | 2026-12-12 | Step 0.6 done: `Message` and `MemoryPolicy` in Conversation, `ChatMessage` in the Model Gateway, `SummarisingService`; `memory/` removed                         |
+| 1.1     | 2026-12-12 | Step 2 adds a token budget for the prompt (P12, known limitation 13)                                                                                             |
+| 1.2     | 2026-12-12 | Step 0.7 done: Session aggregate, `SessionRepositoryPort`, selection in the interfaces, knowledge space deleted with its session. Step 0 complete: release 0.4.0 |

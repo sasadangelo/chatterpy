@@ -59,6 +59,17 @@ class RetrievalService:
         self._knowledge_spaces[knowledge_space.id] = knowledge_space
         self._logger.info(f"Knowledge space created: {knowledge_space.id}")
 
+    def delete_knowledge_space(self, knowledge_space_id: str) -> None:
+        """
+        Delete the knowledge space of a deleted session, with its collection and its chunks.
+
+        Works for a knowledge space created in another process too: the collection name is derived from the ID.
+        """
+        collection: str = self._collection(knowledge_space_id)
+        self._knowledge_spaces.pop(knowledge_space_id, None)
+        self._vector_store.delete_collection(collection)
+        self._logger.info(f"Knowledge space deleted: {knowledge_space_id}")
+
     def get_knowledge_space(self, knowledge_space_id: str) -> KnowledgeSpace | None:
         """The knowledge space with this ID, if it was created in this process."""
         return self._knowledge_spaces.get(knowledge_space_id)

@@ -24,9 +24,11 @@ Package `conversation/`: sessions, their history, and how a question becomes an 
   collapsed, cut at 40 characters plus "..." when shortened, trailing punctuation removed. `rename` sets it explicitly.
 - **Lifecycle:** created by its owner, together with its knowledge space; named once from the first message, or renamed
   by its owner; deleted by its owner, which also deletes its knowledge space.
-- **Code:** `conversation/domain/session.py` → `Session`, with no owner yet; sessions are created, listed and deleted
-  by `conversation/application/session_service.py` → `SessionService`, which still holds the current session until
-  migration step 0.7 (0.2.0: `chatbot/session.py`, `chatbot/session_manager.py` → `SessionManager`).
+- **Code:** `conversation/domain/session.py` → `Session` (`name_from_first_message`, `rename`), with no owner yet;
+  kept by `conversation/ports/session_repository.py` → `SessionRepositoryPort`, in memory by
+  `InMemorySessionRepositoryAdapter` until roadmap step 1; created, listed, renamed, cleared and deleted by
+  `conversation/application/session_service.py` → `SessionService`, which names the session in every operation
+  (0.2.0: `chatbot/session.py`, `chatbot/session_manager.py` → `SessionManager`, which held the current session).
 
 ### Conversation (entity)
 
@@ -83,7 +85,8 @@ Package `knowledge/`: each session's documents, and the parts relevant to a ques
   document text, at most the configured number of tokens) are kept in the vector store, not as domain objects.
 - **Lifecycle:** created with its session; its collection is created in the vector store the first time the session
   retrieves or ingests; receives chunks by ingestion; deleted, with its collection, when its session is deleted.
-- **Code:** `knowledge/domain/knowledge_space.py` → `KnowledgeSpace` (metadata only, no owner, not deleted yet); its
+- **Code:** `knowledge/domain/knowledge_space.py` → `KnowledgeSpace` (metadata only, no owner); deleted with its
+  collection by `RetrievalService.delete_knowledge_space`; its
   chunks are stored and searched through `knowledge/ports/vector_store.py` → `VectorStorePort` (0.2.0:
   `rag/knowledge_space.py`, `rag/rag.py` → `RAG`, `databases/qdrant_db.py` → `QdrantDatabase`).
 
