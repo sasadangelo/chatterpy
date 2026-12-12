@@ -1,6 +1,6 @@
 # Architecture — Chatterpy
 
-_Last updated: 2026-12-07_
+_Last updated: 2026-12-12_
 
 ## Overview
 
@@ -58,7 +58,8 @@ migration extends it rather than replacing it.
 **Trade-offs:**
 
 - More files and indirection than today's flat layout: ports, adapters and a composition root.
-- The domain no longer uses LangChain types directly; messages are converted at the Model Gateway boundary.
+- The domain no longer uses LangChain types directly: Conversation translates its messages into the Model Gateway's
+  chat messages, which the Model Gateway's adapters convert to LangChain's.
 - Moving the "current session" to the client changes the domain model: the Workspace aggregate disappears from the
   backend (see [ADR-004](decisions.md#adr-004--the-backend-is-stateless-the-current-session-belongs-to-the-client)).
 - Until the new frontend exists, Streamlit runs in-process next to the API and must be kept working.
@@ -122,7 +123,8 @@ flowchart LR
 This architecture changed two points of the [domain design](../domain-design/README.md), applied in its version 0.2:
 
 - The Workspace aggregate leaves the backend; Session becomes an aggregate root, owned by a User (ADR-004, ADR-010).
-- Messages become a domain value object of their own instead of LangChain types (ADR-007).
+- Messages become a domain value object of their own instead of LangChain types (ADR-007); with migration step 0.6
+  the Model Gateway gets its own ChatMessage, so that it depends on no other context (domain design version 0.5).
 
 ## Change Log
 
@@ -131,3 +133,4 @@ This architecture changed two points of the [domain design](../domain-design/REA
 | 0.1     | 2026-12-05 | Initial target architecture: hexagonal, by component, API-first backend                                                                                             |
 | 0.2     | 2026-12-07 | Naming: ports end in `Port`, adapters in `Adapter`                                                                                                                  |
 | 0.3     | 2026-12-07 | Golem alignment: Chat API follows Golem's contract over WebSocket (ADR-013); Knowledge designed to become a Golem service (ADR-014); Identity extractable (ADR-015) |
+| 0.4     | 2026-12-12 | Migration step 0.6: the Model Gateway has its own ChatMessage in `model_gateway/domain/`; ADR-007 updated; layer map shows each context's domain                    |

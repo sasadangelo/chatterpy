@@ -33,7 +33,7 @@ while it is being generated, **so that** I do not wait in front of an empty scre
 **Acceptance criteria:**
 
 - **Given** a session with earlier exchanges, **When** I ask a follow-up that refers to them, **Then** the model
-  receives the system message and the earlier conversation, as kept by the configured memory strategy (JS-016).
+  receives the system message and the earlier conversation, as kept by the configured memory policy (JS-016).
 - **Given** two sessions, **When** I ask a question in one, **Then** the history of the other session is not sent to
   the model.
 
@@ -238,19 +238,19 @@ in the configuration, **so that** I control the model's output.
 
 ### JS-016 — Choose how much conversation the model remembers
 
-**When** conversations get long, **I want to** choose a memory strategy, **so that** I balance the context the model
+**When** conversations get long, **I want to** choose a memory policy, **so that** I balance the context the model
 sees against the size of the prompt.
 
 **Acceptance criteria:**
 
-- **Given** the `buffer` strategy, **When** a question is sent, **Then** the model receives the system message and the
+- **Given** the `buffer` policy, **When** a question is sent, **Then** the model receives the system message and the
   whole history.
-- **Given** the `window` strategy with size N (10 if not set), **When** a question is sent, **Then** the model receives
+- **Given** the `window` policy with size N (10 if not set), **When** a question is sent, **Then** the model receives
   the system message and at most the last N exchanges, starting from one of my messages.
-- **Given** the `summary` strategy, **When** the history has more than four messages, **Then** the model receives the
+- **Given** the `summary` policy, **When** the history has more than four messages, **Then** the model receives the
   system message, a summary of the older messages and the last exchange; with four messages or fewer it receives
   the whole history.
-- **Given** an unknown strategy name, **When** the chatbot starts, **Then** it refuses to start with a configuration
+- **Given** an unknown policy name, **When** the chatbot starts, **Then** it refuses to start with a configuration
   error.
 
 ### JS-017 — Set the assistant's instructions

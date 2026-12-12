@@ -37,7 +37,7 @@ Behaviours found in the code that differ from what the job stories describe, or 
 candidate for a fix or a roadmap item.
 
 1. **RAG context accumulates in the history.** On every question with retrieved context, the context is stored in
-   the conversation as an extra system message. With the buffer strategy, all past contexts are sent to the model
+   the conversation as an extra system message. With the buffer policy, all past contexts are sent to the model
    again on every turn, so the prompt grows quickly (JS-002, JS-011). _Fixed in migration step 0.6: the context is
    sent with the current question only._
 2. **DataWaeve only works before the first question.** The local vector store accepts one process at a time. The
@@ -80,9 +80,10 @@ candidate for a fix or a roadmap item.
 
 ## Change Log
 
-| Version | Date       | Change                                                         |
-| ------- | ---------- | -------------------------------------------------------------- |
-| 0.1     | 2026-12-05 | Initial requirements, reverse-engineered from Chatterpy 0.2.0  |
-| 0.2     | 2026-12-11 | Known limitation 12: retrieval on every question               |
-| 0.3     | 2026-12-12 | Known limitation 1 fixed by migration step 0.6                 |
-| 0.4     | 2026-12-12 | Known limitation 13: no policy knows the model's context limit |
+| Version | Date       | Change                                                             |
+| ------- | ---------- | ------------------------------------------------------------------ |
+| 0.1     | 2026-12-05 | Initial requirements, reverse-engineered from Chatterpy 0.2.0      |
+| 0.2     | 2026-12-11 | Known limitation 12: retrieval on every question                   |
+| 0.3     | 2026-12-12 | Known limitation 1 fixed by migration step 0.6                     |
+| 0.4     | 2026-12-12 | Known limitation 13: no policy knows the model's context limit     |
+| 0.5     | 2026-12-12 | "Memory strategy" becomes "memory policy", as in the domain design |

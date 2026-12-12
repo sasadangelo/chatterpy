@@ -7,27 +7,27 @@ _Part of the [Chatterpy domain design](README.md)._
 - **Responsibility:** holds each user's sessions and turns each question into an answer, with the right history.
 - **Owns:** the Session aggregate (Session, Conversation, Message); MemoryPolicy; the
   Answering and Summarising services.
-- **Code (0.2.0):** `chatbot/`, `memory/`.
+- **Code:** `conversation/` (0.2.0: `chatbot/`, `memory/`).
 
 ## Knowledge (supporting)
 
 - **Responsibility:** keeps each session's documents and finds the parts relevant to a question.
 - **Owns:** the KnowledgeSpace aggregate; Source; RetrievalSettings; the
   Ingestion and Retrieval services.
-- **Code (0.2.0):** `rag/`, `datasources/`, `datawaeve/`, `databases/`.
+- **Code:** `knowledge/` (0.2.0: `rag/`, `datasources/`, `datawaeve/`, `databases/`).
 
 ## Model Gateway (generic)
 
 - **Responsibility:** gives the other contexts one way to use chat and embedding models, whatever the provider.
-- **Owns:** ModelSettings; the Chat model and Embedding model services; the translation of settings into each
-  provider's terms.
-- **Code (0.2.0):** `protocols/`, `embeddings/`.
+- **Owns:** ModelSettings; ChatMessage, the language of its chat model port; the Chat model and Embedding model
+  services; the translation of settings and messages into each provider's terms. No aggregate: it keeps no state.
+- **Code:** `model_gateway/` (0.2.0: `protocols/`, `embeddings/`).
 
 ## Identity (generic)
 
 - **Responsibility:** knows who the users are and authenticates them, so the other contexts can check ownership.
 - **Owns:** the User aggregate; the registration and authentication services.
-- **Code (0.2.0):** none; arrives with roadmap step 4.
+- **Code:** none yet; `identity/` arrives with roadmap step 4.
 
 The interfaces (the API, and in 0.2.0 the CLI `chatterpy_app.py`, the GUI `chatterpy_gui.py` and `gui/`, DataWaeve
 `datawaeve_app.py`) are not contexts: they are entry points that call the contexts' application services. `core/`

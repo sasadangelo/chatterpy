@@ -1,6 +1,6 @@
 # Domain Design — Chatterpy
 
-_Last updated: 2026-12-07_
+_Last updated: 2026-12-12_
 
 ## Overview
 
@@ -19,18 +19,7 @@ serving many users through an API. It was first derived from the Chatterpy 0.2.0
 classDiagram
     direction LR
 
-    namespace UserAggregate {
-        class User {
-            <<Aggregate root>>
-            id : UUID
-            username : text
-            email : text
-            passwordHash : text
-            createdAt : timestamp
-        }
-    }
-
-    namespace SessionAggregate {
+    namespace ConversationContext {
         class Session {
             <<Aggregate root>>
             id : UUID
@@ -55,9 +44,15 @@ classDiagram
             metadata : map
             createdAt : timestamp
         }
+        class MemoryPolicy {
+            <<Value object>>
+            kind : buffer / window / summary
+            windowSize : exchanges
+            select(history) to summarise, to keep
+        }
     }
 
-    namespace KnowledgeSpaceAggregate {
+    namespace KnowledgeContext {
         class KnowledgeSpace {
             <<Aggregate root>>
             id : UUID
@@ -69,18 +64,40 @@ classDiagram
             ingest(source)
             retrieve(question, k) chunk list
         }
+        class Source {
+            <<Value object>>
+            kind : PDF / Wikipedia page
+            location : path, file name or URL
+        }
+        class RetrievalSettings {
+            <<Value object>>
+            topKChunks, chunkSize, chunkOverlap
+            embeddingModel, vectorSize, distance
+        }
     }
 
-    class MemoryPolicy {
-        <<Value object>>
-        kind : buffer / window / summary
-        windowSize : exchanges
-        select(history) to summarise, to keep
+    namespace ModelGatewayContext {
+        class ModelSettings {
+            <<Value object>>
+            provider, apiUrl, modelName
+            parameters
+        }
+        class ChatMessage {
+            <<Value object>>
+            role : system / user / assistant
+            content : text
+        }
     }
-    class Source {
-        <<Value object>>
-        kind : PDF file / PDF folder / Wikipedia page
-        location : path or URL
+
+    namespace IdentityContext {
+        class User {
+            <<Aggregate root>>
+            id : UUID
+            username : text
+            email : text
+            passwordHash : text
+            createdAt : timestamp
+        }
     }
 
     User ..> Session : owns, by ownerId
@@ -90,10 +107,18 @@ classDiagram
     Conversation --> MemoryPolicy : trimmed by
     Session ..> KnowledgeSpace : by ID, same value as Session id
     Source ..> KnowledgeSpace : ingested into, as chunks
+    KnowledgeSpace --> RetrievalSettings : split, embedded and searched with
+    Message ..> ChatMessage : translated into, for a prompt
 ```
 
-Solid diamonds are containment inside an aggregate. Dotted arrows cross an aggregate boundary or show what a value
-object is turned into. The three aggregates refer to each other only by ID.
+Each namespace is a bounded context, with the same name as its package in `src/chatterpy/` (`conversation`,
+`knowledge`, `model_gateway`, and `identity` from roadmap step 4). Solid diamonds are containment inside an aggregate.
+Dotted arrows cross an aggregate or context boundary, or show what a value object is turned into. The three aggregates
+refer to each other only by ID.
+
+The Model Gateway has no aggregate: it keeps no state of its own, and its value objects say how to call a model
+(ModelSettings) and what a prompt is made of (ChatMessage). Conversation translates its Messages into ChatMessages
+when it builds a prompt, so the Model Gateway never depends on Conversation.
 
 Chunks, the session name, the system message and the IDs are plain attributes (text, UUID), not value objects: see
 design decision 12.
@@ -119,7 +144,7 @@ frontend, CLI), and every request names its session explicitly
 | Bounded contexts | 4     |
 | Aggregates       | 3     |
 | Entities         | 4     |
-| Value objects    | 5     |
+| Value objects    | 6     |
 | Domain services  | 6     |
 | Domain events    | 11    |
 
@@ -137,8 +162,9 @@ frontend, CLI), and every request names its session explicitly
 4. **Conversation is an entity inside Session.** It has no identity of its own and is never addressed outside its
    session, but its history changes over time.
 5. **Message is a domain value object of its own.** It has a role (user, assistant, context, summary), content,
-   metadata and a creation time, so it can be persisted and tested without any framework. The Model Gateway converts
-   messages to and from LangChain's types
+   metadata and a creation time, so it can be persisted and tested without any framework. Conversation translates it
+   into the Model Gateway's ChatMessage (context and summary become system messages), and the Model Gateway's
+   adapters convert ChatMessage to and from LangChain's types
    ([ADR-007](../architecture/decisions.md#adr-007--the-domain-has-its-own-message-type-langchain-stays-in-adapters)).
 6. **Retrieved context is not stored in the history.** It is passed to the model as a `context` message for the
    current question only. This removes [known limitation 1](../requirements/README.md#known-limitations).
@@ -153,24 +179,29 @@ frontend, CLI), and every request names its session explicitly
     ([ADR-010](../architecture/decisions.md#adr-010--identity-is-a-fourth-bounded-context-ownership-is-checked-in-application-services)).
 11. **Deleting a session deletes its knowledge space.** The knowledge space reacts to `SessionDeleted`, which removes
     the orphaned collections of 0.2.0 ([known limitation 4](../requirements/README.md#known-limitations)).
-12. **A value object only when it groups values or has variants.** Message, MemoryPolicy, Source, ModelSettings and
-    RetrievalSettings hold several values that only make sense together, so they are value objects. A single value
+12. **A value object only when it groups values or has variants.** Message, MemoryPolicy, Source, RetrievalSettings,
+    ModelSettings and ChatMessage hold several values that only make sense together, so they are value objects. A single value
     with a rule is a plain attribute, and the rule lives in the method of the root that sets it: the session name is
     text, shortened by `Session.nameFromFirstMessage`; the IDs are UUIDs; a chunk is text; the system message is text.
     Replaces the SessionName, Instructions, Chunk, RetrievedContext and ID value objects of version 0.2.
+13. **Every concept belongs to one bounded context, and so to one package.** The domain objects of each context are
+    in its `domain/` package and are used by the other contexts only through its ports: the Model Gateway's
+    ChatMessage is in `model_gateway/domain/`, published by `ChatModelPort`. Summarising is a Conversation service,
+    because it decides what a history keeps; the Model Gateway only writes the text.
 
 ## Differences from Chatterpy 0.2.0
 
-What today's code still does differently, and the [migration step](../architecture-migration.md) that aligns it.
+Where Chatterpy 0.2.0 differed from this model, and the [migration step](../architecture-migration.md) that aligns it.
 
-| Model                                          | Chatterpy 0.2.0                                                    | Migration step |
-| ---------------------------------------------- | ------------------------------------------------------------------ | -------------- |
-| Session is the aggregate root                  | `SessionManager` holds all sessions and the current one, in memory | 0.3, 0.7       |
-| Sessions and knowledge spaces have an owner    | No users                                                           | 4              |
-| Message is a domain type                       | LangChain `HumanMessage`, `AIMessage`, `SystemMessage`             | 0.6            |
-| Retrieved context is not stored                | Stored in the history as a `SystemMessage` on every question       | 0.6            |
-| Deleting a session deletes its knowledge space | The collection stays on disk                                       | 0.7            |
-| Configuration passed by the composition root   | Global `chatterpy_config` read by 18 modules                       | 0.2            |
+| Model                                          | Chatterpy 0.2.0                                                    | Migration step | Status                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------ | -------------- | ------------------------------------------------ |
+| Configuration passed by the composition root   | Global `chatterpy_config` read by 18 modules                       | 0.2            | Done                                             |
+| Each context in its own package, with ports    | `chatbot/`, `rag/`, `protocols/`, `memory/`, ...                   | 0.3–0.6        | Done                                             |
+| Message is a domain type                       | LangChain `HumanMessage`, `AIMessage`, `SystemMessage`             | 0.6            | Done                                             |
+| Retrieved context is not stored                | Stored in the history as a `SystemMessage` on every question       | 0.6            | Done                                             |
+| Session is the aggregate root                  | `SessionManager` holds all sessions and the current one, in memory | 0.3, 0.7       | `SessionService` still holds the current session |
+| Deleting a session deletes its knowledge space | The collection stays on disk                                       | 0.7            | To do                                            |
+| Sessions and knowledge spaces have an owner    | No users                                                           | 4              | To do                                            |
 
 ## Open Questions
 
@@ -190,3 +221,4 @@ What today's code still does differently, and the [migration step](../architectu
 | 0.2     | 2026-12-05 | Aligned with the target architecture: Workspace aggregate removed, Session becomes the root and is owned by a User; Identity context and User aggregate added; Message becomes a domain type; retrieved context no longer stored; deleting a session deletes its knowledge space |
 | 0.3     | 2026-12-07 | Value objects kept only where they group values or have variants (5 instead of 11); session name, IDs, chunks, system message become plain attributes                                                                                                                            |
 | 0.4     | 2026-12-12 | MemoryPolicy chooses the messages to keep and to summarise (`select`); the Summarising service writes the summary; Conversation no longer builds the prompt                                                                                                                      |
+| 0.5     | 2026-12-12 | Domain model drawn by bounded context; RetrievalSettings, ModelSettings and the Model Gateway's ChatMessage in the diagram (6 value objects); design decision 13; status of each difference from 0.2.0                                                                           |

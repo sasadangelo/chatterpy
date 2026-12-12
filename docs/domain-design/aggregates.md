@@ -2,10 +2,12 @@
 
 _Part of the [Chatterpy domain design](README.md)._
 
-## Session
+One aggregate per context that keeps state: the Model Gateway has none.
+
+## Session (Conversation context)
 
 - **Root:** `Session`
-- **Members:** `Conversation`, `Message`
+- **Members:** `Conversation`, `Message`; `MemoryPolicy` as a value
 - **Invariants:**
   - _A session belongs to exactly one user._ Only its owner can read it, ask questions in it, rename, clear or delete
     it.
@@ -13,11 +15,12 @@ _Part of the [Chatterpy domain design](README.md)._
     after that, only an explicit rename by its owner changes it. A name is at most 40 characters plus "...".
   - _A conversation belongs to one session._ Its messages are never sent to the model with another session's
     question.
-  - _Only questions, answers and summaries are stored._ Retrieved context is used for one question and discarded.
+  - _Only questions and answers are stored._ Retrieved context and summaries are built for one prompt and discarded;
+    `Conversation` refuses to store them.
 - **Commands:** CreateSession, RenameSession, DeleteSession, ClearConversation, AskQuestion.
 - **References out:** `ownerId` (User) and `knowledgeSpaceId` (KnowledgeSpace), never the objects themselves.
 
-## KnowledgeSpace
+## KnowledgeSpace (Knowledge context)
 
 - **Root:** `KnowledgeSpace`
 - **Members:** none as domain objects; its chunks are kept in the vector store.
@@ -31,7 +34,7 @@ _Part of the [Chatterpy domain design](README.md)._
 - **Commands:** IngestSource, Retrieve, DeleteKnowledgeSpace.
 - **References in:** Session (by ID).
 
-## User
+## User (Identity context)
 
 - **Root:** `User`
 - **Members:** none.

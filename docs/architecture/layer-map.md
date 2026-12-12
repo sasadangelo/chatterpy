@@ -21,7 +21,8 @@ chatterpy/
 │   │   ├── ports/                     # VectorStorePort, SourceLoaderPort, TextSplitterPort, repository ports
 │   │   └── adapters/                  # QdrantVectorStoreAdapter, Pdf/WikipediaSourceLoaderAdapter, SQLite
 │   ├── model_gateway/                 # bounded context: chat and embedding models
-│   │   ├── ports/                     # ChatModelPort and ChatMessage, ChatModelFactoryPort, EmbeddingModelPort
+│   │   ├── domain/                    # ChatMessage (ModelSettings in roadmap step 2)
+│   │   ├── ports/                     # ChatModelPort (publishes ChatMessage), ChatModelFactoryPort, EmbeddingModelPort
 │   │   └── adapters/                  # Ollama/OpenAI/WatsonxChatModelAdapter, OllamaEmbeddingModelAdapter
 │   ├── identity/                      # bounded context: users and authentication (roadmap step 4)
 │   │   ├── domain/                    # User, Credentials

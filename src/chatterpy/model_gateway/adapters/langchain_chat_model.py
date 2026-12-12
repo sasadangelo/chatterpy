@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 
-from chatterpy.model_gateway.ports.chat_model import ChatMessage, ChatRole
+from chatterpy.model_gateway.domain.chat_message import ChatMessage, ChatRole
 
 _TO_LANGCHAIN: dict[ChatRole, type[BaseMessage]] = {
     ChatRole.SYSTEM: SystemMessage,

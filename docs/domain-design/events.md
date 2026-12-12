@@ -17,7 +17,7 @@ reactions between aggregates, such as deleting a knowledge space when its sessio
 | `QuestionAsked`         | AskQuestion                                                                   | sessionId, question                        | Log; the Answering service                 |
 | `ContextRetrieved`      | AskQuestion, when RAG is enabled and chunks are found                         | sessionId, chunks                          | The prompt for this question only          |
 | `AnswerCompleted`       | The chat model has finished streaming                                         | sessionId, answer                          | Conversation history; log                  |
-| `HistorySummarised`     | A question with the summary strategy and more than four messages              | sessionId, summary                         | The prompt for this question only          |
+| `HistorySummarised`     | A question with the summary policy and more than four messages                | sessionId, summary                         | The prompt for this question only          |
 | `SourceIngested`        | IngestSource                                                                  | knowledgeSpaceId, source, number of chunks | Log; message to the person                 |
 
 In 0.2.0 there were also `WorkspaceOpened` and `SessionSwitched`. In the target architecture opening a client and
@@ -47,7 +47,7 @@ sequenceDiagram
     S->>S: name Session if still default
     S->>C: add user message
     C->>C: apply MemoryPolicy
-    opt summary strategy and more than 4 messages
+    opt summary policy and more than 4 messages
         C->>G: summarise older messages
         G-->>C: summary
     end

@@ -143,10 +143,10 @@ source_modules = ["chatterpy.model_gateway"]
 forbidden_modules = ["chatterpy.conversation", "chatterpy.knowledge"]
 
 [[tool.importlinter.contracts]]
-name = "Model Gateway layers: adapters -> ports"
+name = "Model Gateway layers: adapters -> ports -> domain"
 type = "layers"
 containers = ["chatterpy.model_gateway"]
-layers = ["adapters", "ports"]
+layers = ["adapters", "ports", "domain"]
 
 [[tool.importlinter.contracts]]
 name = "Model Gateway: only adapters use the providers' libraries"
@@ -155,9 +155,9 @@ source_modules = ["chatterpy.model_gateway.ports"]
 forbidden_modules = ["langchain_community", "langchain_ibm", "langchain_ollama", "langchain_openai"]
 
 [[tool.importlinter.contracts]]
-name = "Model Gateway ports are free of LangChain"
+name = "Model Gateway ports and domain are free of LangChain"
 type = "forbidden"
-source_modules = ["chatterpy.model_gateway.ports"]
+source_modules = ["chatterpy.model_gateway.domain", "chatterpy.model_gateway.ports"]
 forbidden_modules = ["langchain_core"]
 
 [[tool.importlinter.contracts]]
