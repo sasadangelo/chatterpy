@@ -14,19 +14,26 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.orm import Session, sessionmaker
 
-from chatterpy.conversation.adapters.in_memory_session_repository import InMemorySessionRepositoryAdapter
+from chatterpy import migrations
+from chatterpy.conversation.adapters.sqlalchemy_session_repository import SqlAlchemySessionRepositoryAdapter
 from chatterpy.conversation.application.answering_service import AnsweringService
 from chatterpy.conversation.application.session_service import SessionService
 from chatterpy.conversation.application.summarising_service import SummarisingService
 from chatterpy.conversation.domain.memory_policy import MemoryKind, MemoryPolicy
 from chatterpy.core import AppSettings, LogConfig, LoggerManager, MemoryConfig, load_settings, setup_logging
+from chatterpy.core.database import create_database_engine
 from chatterpy.knowledge.adapters.pdf_source_loader import PdfSourceLoaderAdapter
 from chatterpy.knowledge.adapters.qdrant_vector_store import QdrantVectorStoreAdapter
+from chatterpy.knowledge.adapters.sqlalchemy_knowledge_space_repository import SqlAlchemyKnowledgeSpaceRepositoryAdapter
+from chatterpy.knowledge.adapters.sqlalchemy_source_repository import SqlAlchemySourceRepositoryAdapter
 from chatterpy.knowledge.adapters.token_text_splitter import TokenTextSplitterAdapter
 from chatterpy.knowledge.adapters.wikipedia_source_loader import WikipediaSourceLoaderAdapter
 from chatterpy.knowledge.application.ingestion_service import IngestionService
 from chatterpy.knowledge.application.retrieval_service import RetrievalService
+from chatterpy.knowledge.domain.knowledge_space import Embedding
 from chatterpy.knowledge.domain.source import SourceKind
 from chatterpy.model_gateway.adapters.factory import create_chat_model, create_embedding_model
 from chatterpy.model_gateway.ports.chat_model import ChatModelPort
@@ -60,6 +67,33 @@ def start_logging(config: LogConfig) -> None:
         retention=config.retention,
         compression=config.compression,
     )
+
+
+def database_url(settings: AppSettings) -> str:
+    """The database URL of the settings. A SQLite file has "~" expanded, is relative to the project root, and gets
+    its folder created."""
+    url: URL = make_url(settings.database.url)
+    if url.get_backend_name() != "sqlite" or url.database in (None, "", ":memory:"):
+        return url.render_as_string(hide_password=False)
+    path = Path(url.database or "").expanduser()
+    path = path if path.is_absolute() else PROJECT_ROOT / path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return url.set(database=str(path)).render_as_string(hide_password=False)
+
+
+# One engine per database in a process, shared by the interfaces it serves (a CLI, the Streamlit browser tabs)
+_session_factories: dict[str, sessionmaker[Session]] = {}
+
+
+def database(settings: AppSettings) -> sessionmaker[Session]:
+    """The connection factory of the settings' database, upgraded to the latest schema the first time."""
+    url: str = database_url(settings)
+    if url not in _session_factories:
+        engine = create_database_engine(url, echo=settings.database.echo)
+        migrations.upgrade(engine)
+        _session_factories[url] = sessionmaker(bind=engine, expire_on_commit=False)
+        LoggerManager.get_logger(name="bootstrap").info(f"Database: {engine.url.render_as_string()}")
+    return _session_factories[url]
 
 
 @dataclass(frozen=True)
@@ -97,7 +131,8 @@ def memory_policy(config: MemoryConfig) -> MemoryPolicy:
 
 
 def build_knowledge_services(settings: AppSettings) -> KnowledgeServices:
-    """Retrieval and ingestion, sharing one vector store. Used by DataWaeve and by the chat."""
+    """Retrieval and ingestion, sharing one vector store and the database. Used by DataWaeve and by the chat."""
+    db: sessionmaker[Session] = database(settings)
     vector_store = QdrantVectorStoreAdapter(
         path=settings.rag.qdrant_path,
         vector_size=settings.rag.embedding_vector_size,
@@ -106,8 +141,13 @@ def build_knowledge_services(settings: AppSettings) -> KnowledgeServices:
     )
     retrieval = RetrievalService(
         enabled=settings.rag.enabled,
-        embedding_provider=settings.rag.embedding_protocol,
-        embedding_model=settings.rag.embedding_model,
+        embedding=Embedding(
+            provider=settings.rag.embedding_protocol,
+            model=settings.rag.embedding_model,
+            vector_size=settings.rag.embedding_vector_size,
+            distance_function=settings.rag.embedding_distance_function.value,
+        ),
+        knowledge_spaces=SqlAlchemyKnowledgeSpaceRepositoryAdapter(db),
         vector_store=vector_store,
         top_k_chunks=settings.rag.top_k_chunks,
     )
@@ -117,6 +157,7 @@ def build_knowledge_services(settings: AppSettings) -> KnowledgeServices:
             chunk_size=settings.rag.document_chunk_size, chunk_overlap=settings.rag.document_chunk_overlap
         ),
         knowledge_spaces=retrieval,
+        sources=SqlAlchemySourceRepositoryAdapter(db),
     )
     return KnowledgeServices(retrieval=retrieval, ingestion=ingestion)
 
@@ -132,8 +173,9 @@ def build_chat_services(settings: AppSettings) -> ChatServices:
     logger.info(f"Memory policy: {policy.kind.value}{window}")
 
     knowledge = build_knowledge_services(settings)
-    # Sessions live in memory, one repository per interface (a CLI process, a browser tab), until roadmap step 1
-    repository = InMemorySessionRepositoryAdapter()
+    repository = SqlAlchemySessionRepositoryAdapter(
+        database(settings), system_message=settings.system_message, memory_policy=policy
+    )
     sessions = SessionService(
         system_message=settings.system_message,
         memory_policy=policy,

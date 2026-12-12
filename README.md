@@ -96,10 +96,14 @@ To run the datawaeve cli type the following command:
 uv run datawaeve --session <session id> [--pdf <pdf file name>] [--wikipedia <wikipedia url>]
 ```
 
-The session ID is shown by `/list` in the text mode, or in the sidebar of the GUI. DataWaeve and ChatterPy cannot run at
-the same time, because the local Qdrant store allows one process at a time.
+The session ID is shown by `/list` in the text mode, or in the sidebar of the GUI; DataWaeve refuses an ID that does
+not exist. Sessions are kept in a database (`~/.chatterpy/chatterpy.db`), so you can stop ChatterPy, run DataWaeve and
+start ChatterPy again: the session and its documents are still there. DataWaeve and ChatterPy cannot run at the same
+time, because the local Qdrant store allows one process at a time.
 
-You can provide one or more PDF file or Wikipedia page. You can also provide a folder with one or more PDF file.
+You can provide one or more PDF file or Wikipedia page. You can also provide a folder: each PDF file in it is added as
+a document of its own. A document already in the session is reported and skipped. `/sources` in the text mode, or the
+sidebar of the GUI, lists the documents of a session.
 
 ## Video Demo
 

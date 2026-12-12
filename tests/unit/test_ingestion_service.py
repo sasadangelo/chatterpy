@@ -2,93 +2,180 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
-"""IngestionService: documents into knowledge spaces, through loaders, a splitter and the vector store."""
+"""IngestionService: each document recorded as a Source, stored once per knowledge space, ready or failed."""
+
+import hashlib
+
+import pytest
 
 from chatterpy.knowledge.application.ingestion_service import IngestionService
 from chatterpy.knowledge.application.retrieval_service import RetrievalService
-from chatterpy.knowledge.domain.source import Source, SourceKind
-from tests.unit.fakes import FakeLoader, InMemoryVectorStore, WordSplitter
+from chatterpy.knowledge.domain.knowledge_space import Embedding, KnowledgeSpace
+from chatterpy.knowledge.domain.source import SourceKind, SourceStatus
+from tests.unit.fakes import (
+    EMBEDDING,
+    FakeLoader,
+    InMemoryKnowledgeSpaceRepository,
+    InMemorySourceRepository,
+    InMemoryVectorStore,
+    WordSplitter,
+)
 
 KS_ID = "123e4567-e89b-12d3-a456-426614174000"
 COLLECTION = "ks_123e4567_e89b_12d3_a456_426614174000"
+ROME = "https://en.wikipedia.org/wiki/Rome"
 
 
-def make(
-    enabled: bool = True, pdf_text: str = "pdf text", wiki_text: str = "wiki page"
-) -> tuple[IngestionService, InMemoryVectorStore, FakeLoader, FakeLoader]:
-    store = InMemoryVectorStore()
-    retrieval = RetrievalService(
-        enabled=enabled, embedding_provider="ollama", embedding_model="m", vector_store=store, top_k_chunks=10
-    )
-    retrieval.create_knowledge_space(KS_ID)
-    pdf, wiki = FakeLoader(pdf_text), FakeLoader(wiki_text)
-    service = IngestionService(
-        loaders={SourceKind.PDF: pdf, SourceKind.WIKIPEDIA: wiki},
-        text_splitter=WordSplitter(),
-        knowledge_spaces=retrieval,
-    )
-    return service, store, pdf, wiki
+class Ingestion:
+    """An IngestionService on fakes, with one knowledge space."""
+
+    def __init__(
+        self,
+        enabled: bool = True,
+        pdf_text: str = "pdf text",
+        wiki_text: str = "wiki page",
+        store: InMemoryVectorStore | None = None,
+        embedding: Embedding = EMBEDDING,
+    ) -> None:
+        self.store = store or InMemoryVectorStore()
+        self.spaces = InMemoryKnowledgeSpaceRepository()
+        self.sources = InMemorySourceRepository(self.spaces)
+        self.spaces.sources = self.sources
+        self.retrieval = RetrievalService(
+            enabled=enabled, embedding=embedding, knowledge_spaces=self.spaces, vector_store=self.store, top_k_chunks=10
+        )
+        self.spaces.add(KnowledgeSpace(knowledge_space_id=KS_ID, embedding=EMBEDDING))
+        self.pdf, self.wiki = FakeLoader(pdf_text), FakeLoader(wiki_text)
+        self.service = IngestionService(
+            loaders={SourceKind.PDF: self.pdf, SourceKind.WIKIPEDIA: self.wiki},
+            text_splitter=WordSplitter(),
+            knowledge_spaces=self.retrieval,
+            sources=self.sources,
+        )
 
 
-def test_uploaded_pdf_is_loaded_from_its_content_split_and_stored() -> None:
-    service, store, pdf, _ = make()
+def test_pdf_is_loaded_from_its_content_split_stored_and_recorded_as_ready() -> None:
+    ingestion = Ingestion()
 
-    result = service.ingest_pdf(KS_ID, "a.pdf", b"%PDF")
+    result = ingestion.service.ingest_pdf(KS_ID, "a.pdf", b"%PDF")
 
     assert result == (True, "Ingested 2 chunks from 'a.pdf' into this session.")
-    assert pdf.loaded == [Source(kind=SourceKind.PDF, location="a.pdf", content=b"%PDF")]
-    assert store.collections == {COLLECTION: ["pdf", "text"]}
+    assert ingestion.pdf.loaded == [("a.pdf", b"%PDF")]
+    assert ingestion.store.collections == {COLLECTION: ["pdf", "text"]}
+    [source] = ingestion.service.list_sources(KS_ID)
+    assert (source.kind, source.name, source.status, source.chunk_count) == (
+        SourceKind.PDF,
+        "a.pdf",
+        SourceStatus.READY,
+        2,
+    )
+    assert source.content_hash == hashlib.sha256(b"%PDF").hexdigest()
+    assert ingestion.store.source_ids == {COLLECTION: [source.id, source.id]}
 
 
-def test_wikipedia_page_uses_the_wikipedia_loader() -> None:
-    service, store, pdf, wiki = make()
+def test_a_pdf_read_from_disk_is_named_after_its_file_and_keeps_its_path() -> None:
+    ingestion = Ingestion()
 
-    ok, _ = service.ingest_wikipedia(KS_ID, "https://en.wikipedia.org/wiki/Rome")
+    ingestion.service.ingest_pdf(KS_ID, "/docs/a.pdf", b"%PDF", location="/docs/a.pdf")
+
+    [source] = ingestion.service.list_sources(KS_ID)
+    assert (source.name, source.location) == ("a.pdf", "/docs/a.pdf")
+
+
+def test_wikipedia_page_uses_the_wikipedia_loader_and_its_title() -> None:
+    ingestion = Ingestion()
+
+    ok, _ = ingestion.service.ingest_wikipedia(KS_ID, "https://en.wikipedia.org/wiki/Robinson_Crusoe")
 
     assert ok is True
-    assert wiki.loaded == [Source(kind=SourceKind.WIKIPEDIA, location="https://en.wikipedia.org/wiki/Rome")]
-    assert pdf.loaded == []
-    assert store.collections == {COLLECTION: ["wiki", "page"]}
+    assert ingestion.wiki.loaded == [("https://en.wikipedia.org/wiki/Robinson_Crusoe", None)]
+    assert ingestion.pdf.loaded == []
+    assert [source.name for source in ingestion.service.list_sources(KS_ID)] == ["Robinson Crusoe"]
 
 
-def test_upload_is_refused_when_rag_is_disabled() -> None:
-    service, store, pdf, _ = make(enabled=False)
+def test_the_same_pdf_is_refused_even_with_another_name() -> None:
+    ingestion = Ingestion()
+    ingestion.service.ingest_pdf(KS_ID, "a.pdf", b"%PDF")
 
-    assert service.ingest_pdf(KS_ID, "a.pdf", b"%PDF") == (False, "RAG is not enabled for this session.")
-    assert pdf.loaded == []
-    assert store.collections == {}
+    result = ingestion.service.ingest_pdf(KS_ID, "copy of a.pdf", b"%PDF")
+
+    assert result == (False, "'copy of a.pdf' is already in this session.")
+    assert ingestion.pdf.loaded == [("a.pdf", b"%PDF")]  # not loaded again
+    assert ingestion.store.collections == {COLLECTION: ["pdf", "text"]}
+    assert len(ingestion.service.list_sources(KS_ID)) == 1
 
 
-def test_upload_into_an_unknown_session_is_refused() -> None:
-    service, _, _, _ = make()
+def test_the_same_wikipedia_page_is_refused_whatever_the_spelling_of_its_url() -> None:
+    ingestion = Ingestion()
+    ingestion.service.ingest_wikipedia(KS_ID, ROME)
 
-    ok, _message = service.ingest_wikipedia("unknown", "https://en.wikipedia.org/wiki/Rome")
+    ok, message = ingestion.service.ingest_wikipedia(KS_ID, "https://en.m.wikipedia.org/wiki/Rome#History")
+
+    assert (ok, message) == (False, "'Rome' is already in this session.")
+
+
+def test_a_document_that_failed_can_be_added_again() -> None:
+    ingestion = Ingestion(pdf_text="")
+    assert ingestion.service.ingest_pdf(KS_ID, "a.pdf", b"%PDF") == (
+        False,
+        "No content could be extracted from 'a.pdf'.",
+    )
+    ingestion.pdf.text = "now readable"
+
+    assert ingestion.service.ingest_pdf(KS_ID, "a.pdf", b"%PDF")[0] is True
+    statuses = [(source.status, source.error) for source in ingestion.service.list_sources(KS_ID)]
+    assert statuses == [(SourceStatus.FAILED, "No content could be extracted"), (SourceStatus.READY, None)]
+
+
+def test_an_error_while_storing_marks_the_source_failed_and_is_raised() -> None:
+    ingestion = Ingestion(store=InMemoryVectorStore(fail_with=ConnectionError("Ollama is down")))
+
+    with pytest.raises(ConnectionError):
+        ingestion.service.ingest_wikipedia(KS_ID, ROME)
+
+    [source] = ingestion.service.list_sources(KS_ID)
+    assert (source.status, source.error) == (SourceStatus.FAILED, "Ollama is down")
+
+
+def test_documents_are_refused_when_rag_is_disabled() -> None:
+    ingestion = Ingestion(enabled=False)
+
+    assert ingestion.service.ingest_pdf(KS_ID, "a.pdf", b"%PDF") == (False, "RAG is not enabled.")
+    assert ingestion.pdf.loaded == []
+    assert ingestion.service.list_sources(KS_ID) == []
+
+
+def test_documents_for_an_unknown_session_are_refused() -> None:
+    ingestion = Ingestion()
+
+    assert ingestion.service.ingest_wikipedia("unknown", ROME) == (False, "No session with ID unknown.")
+    assert ingestion.wiki.loaded == []
+
+
+def test_documents_are_refused_when_the_session_was_embedded_with_another_model() -> None:
+    ingestion = Ingestion(embedding=Embedding("ollama", "other-model", 1024, "Cosine"))
+
+    ok, message = ingestion.service.ingest_pdf(KS_ID, "a.pdf", b"%PDF")
 
     assert ok is False
+    assert message.startswith("'a.pdf' was not added. The documents of this session were embedded with m")
+    assert ingestion.store.collections == {}
 
 
 def test_invalid_wikipedia_url_is_refused() -> None:
-    service, _, _, wiki = make()
+    ingestion = Ingestion()
 
-    assert service.ingest_wikipedia(KS_ID, "https://example.com/x") == (
+    assert ingestion.service.ingest_wikipedia(KS_ID, "https://example.com/x") == (
         False,
         "Invalid Wikipedia URL: https://example.com/x",
     )
-    assert wiki.loaded == []
+    assert ingestion.wiki.loaded == []
 
 
-def test_empty_document_is_reported_and_nothing_is_stored() -> None:
-    service, store, _, _ = make(pdf_text="")
+def test_deleting_the_knowledge_space_deletes_its_sources() -> None:
+    ingestion = Ingestion()
+    ingestion.service.ingest_pdf(KS_ID, "a.pdf", b"%PDF")
 
-    assert service.ingest_pdf(KS_ID, "empty.pdf", b"%PDF") == (False, "No content could be extracted from 'empty.pdf'.")
-    assert store.collections == {}
+    ingestion.retrieval.delete_knowledge_space(KS_ID)
 
-
-def test_datawaeve_sources_are_stored_in_the_given_space() -> None:
-    service, store, _, _ = make()
-    sources = [Source(SourceKind.PDF, "a.pdf"), Source(SourceKind.WIKIPEDIA, "https://en.wikipedia.org/wiki/Rome")]
-
-    total = service.ingest_sources(KS_ID, sources)
-
-    assert total == 4
-    assert store.collections == {COLLECTION: ["pdf", "text", "wiki", "page"]}
+    assert ingestion.service.list_sources(KS_ID) == []

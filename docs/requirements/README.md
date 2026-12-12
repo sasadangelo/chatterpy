@@ -43,15 +43,20 @@ candidate for a fix or a roadmap item.
 2. **DataWaeve only works before the first question.** The local vector store accepts one process at a time. The
    chatbot takes it as soon as a session retrieves or ingests documents, and keeps it until it exits. Session IDs
    are lost when the chatbot exits, so ingesting with DataWaeve into a session of a running chatbot only works
-   before that chatbot has used RAG (JS-018).
+   before that chatbot has used RAG (JS-018). _Eased in migration step 1: sessions are kept in the database, so
+   DataWaeve can ingest into any session while the chatbot is stopped; while it runs, the lock remains until step 3._
 3. **DataWaeve does not check the session ID.** Any value of `--session` is accepted and creates a new, unreachable
-   knowledge space if it does not match a live session (JS-018).
+   knowledge space if it does not match a live session (JS-018). _Fixed in migration step 1: DataWaeve refuses a
+   session that does not exist._
 4. **Deleted sessions leave their documents on disk.** Deleting a session does not remove its knowledge space from
    the vector store, and nothing can reach it afterwards (JS-008). _Fixed in migration step 0.7: the knowledge space
    and its collection are deleted with the session._
 5. **Re-ingesting duplicates content.** Ingesting the same document twice stores its chunks twice, which skews
-   retrieval (JS-009, JS-010, JS-018).
+   retrieval (JS-009, JS-010, JS-018). _Fixed in migration step 1: the same file, even renamed, or the same page,
+   whatever the spelling of its URL, is refused; a document whose ingestion failed can be added again._
 6. **No list of a session's documents.** The user cannot see or remove what has been ingested into a session.
+   _Half fixed in migration step 1: the CLI (`/sources`) and the GUI list a session's documents with their status;
+   removing one comes with the RAG API (step 3)._
 7. **Default session name is in Italian.** New sessions are called "Nuova chat" while the rest of the interface is in
    English (JS-005).
 8. **The GUI deletes without confirmation.** The CLI asks for confirmation before deleting a session; the GUI does
@@ -91,3 +96,4 @@ candidate for a fix or a roadmap item.
 | 0.5     | 2026-12-12 | "Memory strategy" becomes "memory policy", as in the domain design                                  |
 | 0.6     | 2026-12-12 | Known limitations 4 and 10 fixed; JS-008: the last session can be deleted, and a new one is created |
 | 0.7     | 2026-12-12 | JS-020: RAG is enabled by default                                                                   |
+| 0.8     | 2026-12-12 | Known limitations 3 and 5 fixed, 2 eased and 6 half fixed by migration step 1; JS-018, JS-019       |

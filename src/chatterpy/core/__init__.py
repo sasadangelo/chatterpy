@@ -4,6 +4,7 @@
 # -----------------------------------------------------------------------------
 from .config import (
     AppSettings,
+    DatabaseConfig,
     DistanceFunction,
     LogConfig,
     MemoryConfig,
@@ -18,6 +19,7 @@ from .log import LoggerManager, setup_logging
 
 __all__ = [
     "AppSettings",
+    "DatabaseConfig",
     "DistanceFunction",
     "LogConfig",
     "LoggerManager",

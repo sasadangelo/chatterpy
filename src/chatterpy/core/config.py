@@ -65,6 +65,14 @@ class RagConfig(BaseModel):
     embedding_distance_function: DistanceFunction = DistanceFunction.COSINE
 
 
+class DatabaseConfig(BaseModel):
+    """Where sessions, messages, knowledge spaces and sources are kept."""
+
+    # A SQLAlchemy URL. For SQLite, "~" is expanded and a relative path is relative to the project root.
+    url: str = "sqlite:///~/.chatterpy/chatterpy.db"
+    echo: bool = False  # log every SQL statement
+
+
 class LogConfig(BaseSettings):
     """Logging configuration settings."""
 
@@ -85,6 +93,7 @@ class AppSettings(BaseSettings):
     datawave_log: LogConfig
     memory: MemoryConfig
     rag: RagConfig
+    database: DatabaseConfig = DatabaseConfig()
 
     model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(
         env_file=".env",

@@ -8,8 +8,6 @@ from urllib.parse import ParseResult, unquote, urlparse
 import wikipediaapi
 from wikipediaapi import Wikipedia, WikipediaPage
 
-from chatterpy.knowledge.domain.source import Source
-
 # Wikimedia's User-Agent policy refuses generic agents: name the client and give a contact URL.
 USER_AGENT = f"Chatterpy/{version('chatterpy')} (https://github.com/sasadangelo/chatterpy)"
 
@@ -36,9 +34,9 @@ def language_from_url(url: str) -> str:
 class WikipediaSourceLoaderAdapter:
     """SourceLoaderPort for Wikipedia pages, with Wikipedia-API, in the language edition of the URL."""
 
-    def load(self, source: Source) -> str:
-        """The text of the page; an empty string when the page does not exist or cannot be read."""
-        url: str = source.location
+    def load(self, location: str, content: bytes | None = None) -> str:
+        """The text of the page at a URL; an empty string when it does not exist or cannot be read."""
+        url: str = location
         wiki_wiki: Wikipedia = wikipediaapi.Wikipedia(user_agent=USER_AGENT, language=language_from_url(url))
 
         try:

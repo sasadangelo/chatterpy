@@ -16,6 +16,7 @@ from chatterpy.knowledge.domain.source import is_valid_wikipedia_url
         "https://en.wikipedia.org/wiki/Retrieval-augmented_generation",
         "https://it.wikipedia.org/wiki/Roma",
         "http://www.wikipedia.org/wiki/Python",
+        "https://en.m.wikipedia.org/wiki/Rome",  # the mobile site
     ],
 )
 def test_valid_wikipedia_urls(url: str) -> None:
@@ -43,6 +44,7 @@ def test_invalid_wikipedia_urls(url: str) -> None:
         ("https://EN.wikipedia.org/wiki/Rome", "en"),
         ("https://www.wikipedia.org/wiki/Rome", "en"),
         ("https://wikipedia.org/wiki/Rome", "en"),
+        ("https://it.m.wikipedia.org/wiki/Roma", "it"),
     ],
 )
 def test_language_comes_from_the_subdomain(url: str, language: str) -> None:

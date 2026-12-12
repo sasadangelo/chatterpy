@@ -110,6 +110,21 @@ rag:
   embedding_distance_function: Cosine```
 ````
 
+## Database
+
+Sessions, their messages, knowledge spaces and the list of each session's documents are kept in a database, so they
+survive a restart. By default it is a SQLite file in your home folder; the chat, the GUI and DataWaeve create it, and
+upgrade its schema, when they start:
+
+```
+database:
+  url: sqlite:///~/.chatterpy/chatterpy.db
+  echo: false # true logs every SQL statement
+```
+
+A relative SQLite path is relative to the project root. The document chunks are not in this file: they are in the
+vector store (`rag.qdrant_path`). To start from scratch, stop ChatterPy and delete both.
+
 ### Provider-Specific Parameters
 
 WatsonX requires the following additional parameters:

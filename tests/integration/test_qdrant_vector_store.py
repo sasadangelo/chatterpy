@@ -30,8 +30,8 @@ def test_nothing_is_opened_before_first_use(tmp_path: Path) -> None:
 def test_chunks_are_stored_and_found_per_collection(tmp_path: Path) -> None:
     store = make(tmp_path / "qdrant")
     try:
-        store.add_chunks("ks_one", ["Rome is the capital of Italy", "Paris is the capital of France"])
-        store.add_chunks("ks_two", ["Berlin is the capital of Germany"])
+        store.add_chunks("ks_one", ["Rome is the capital of Italy", "Paris is the capital of France"], source_id="s1")
+        store.add_chunks("ks_two", ["Berlin is the capital of Germany"], source_id="s1")
 
         # identical text has identical fake embeddings, so it comes first
         assert store.search("ks_one", "Rome is the capital of Italy", k=1) == ["Rome is the capital of Italy"]
@@ -44,8 +44,8 @@ def test_two_adapters_on_the_same_folder_share_one_client(tmp_path: Path) -> Non
     # local Qdrant allows one client per folder: two browser tabs must not lock each other out
     first, second = make(tmp_path / "qdrant"), make(tmp_path / "qdrant")
     try:
-        first.add_chunks("ks_a", ["one"])
-        second.add_chunks("ks_b", ["two"])
+        first.add_chunks("ks_a", ["one"], source_id="s1")
+        second.add_chunks("ks_b", ["two"], source_id="s1")
         first.close()
         assert second.search("ks_a", "one", k=1) == ["one"]  # still open for the second adapter
     finally:
@@ -54,7 +54,7 @@ def test_two_adapters_on_the_same_folder_share_one_client(tmp_path: Path) -> Non
 
 def test_data_survives_reopening(tmp_path: Path) -> None:
     store = make(tmp_path / "qdrant")
-    store.add_chunks("ks_a", ["kept"])
+    store.add_chunks("ks_a", ["kept"], source_id="s1")
     store.close()
 
     reopened = make(tmp_path / "qdrant")
@@ -67,8 +67,8 @@ def test_data_survives_reopening(tmp_path: Path) -> None:
 def test_deleted_collection_loses_its_chunks(tmp_path: Path) -> None:
     store = make(tmp_path / "qdrant")
     try:
-        store.add_chunks("ks_a", ["kept"])
-        store.add_chunks("ks_b", ["deleted"])
+        store.add_chunks("ks_a", ["kept"], source_id="s1")
+        store.add_chunks("ks_b", ["deleted"], source_id="s1")
 
         store.delete_collection("ks_b")
         store.delete_collection("ks_never_created")  # nothing to delete: no error
@@ -90,7 +90,7 @@ def test_deleting_before_first_use_does_not_create_the_folder(tmp_path: Path) ->
 
 def test_deleting_with_a_closed_client_releases_the_folder_again(tmp_path: Path) -> None:
     store = make(tmp_path / "qdrant")
-    store.add_chunks("ks_a", ["one"])
+    store.add_chunks("ks_a", ["one"], source_id="s1")
     store.close()
 
     deleter = make(tmp_path / "qdrant")
@@ -103,3 +103,16 @@ def test_deleting_with_a_closed_client_releases_the_folder_again(tmp_path: Path)
         assert reopened.search("ks_a", "one", k=1) == []
     finally:
         reopened.close()
+
+
+def test_each_chunk_records_the_id_of_its_source(tmp_path: Path) -> None:
+    store = make(tmp_path / "qdrant")
+    try:
+        store.add_chunks("ks_a", ["one", "two"], source_id="source-1")
+
+        client = store._client
+        assert client is not None
+        points, _ = client.scroll("ks_a", with_payload=True)
+        assert [point.payload["metadata"] for point in points if point.payload] == [{"source_id": "source-1"}] * 2
+    finally:
+        store.close()

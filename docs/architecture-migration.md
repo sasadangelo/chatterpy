@@ -190,6 +190,28 @@ limitation 1 is closed.
 
 **Done when:** sessions and their documents survive a restart; integration tests run against a temporary SQLite file.
 
+**Done** ([database design](db-design.md)):
+
+- One SQLite file, `database.url` in `config.yaml` (default `~/.chatterpy/chatterpy.db`), through SQLAlchemy 2 (sync).
+  `core/database.py` creates the engine, with foreign keys on and WAL, so the chat and DataWaeve can share the file.
+- Each context declares its own tables, with its own declarative base, in its adapters:
+  `conversation/adapters/sqlalchemy_models.py` (sessions, messages) and `knowledge/adapters/sqlalchemy_models.py`
+  (knowledge spaces, sources). No foreign key crosses the two.
+- Adapters: `SqlAlchemySessionRepositoryAdapter`, `SqlAlchemyKnowledgeSpaceRepositoryAdapter`,
+  `SqlAlchemySourceRepositoryAdapter`, one transaction per call. Saving a session inserts only its new messages.
+- Alembic migrations in `chatterpy/migrations/` (revision `0001`, the schema of `sql/schema.sql`); the composition root
+  upgrades the database at start, `alembic.ini` serves the command line.
+- `Source` becomes an entity with status (pending, ready, failed), chunk count and content hash; each chunk records
+  its source's ID in the vector store. A duplicate is refused by a partial unique index (fixes
+  [known limitation 5](requirements/README.md#known-limitations)); the CLI's `/sources` and the GUI's sidebar list a
+  session's documents (half of limitation 6: removing one is left to step 3).
+- A knowledge space records its embedding settings; a session embedded with another model is neither searched nor
+  given new documents.
+- DataWaeve refuses a session that does not exist (fixes limitation 3), turns a folder into one document per file, and
+  exits with an error when a document could not be added. Sessions now survive the chatbot, so DataWaeve can ingest
+  into any session while the chatbot is stopped (limitation 2 remains while it runs).
+- The interfaces select the most recent session at start. 17 import-linter contracts, 134 tests.
+
 ## Step 2 — Per-session settings (Lesson 14)
 
 - `SessionSettings` value object: provider, model, temperature, system prompt, RAG enabled. `config.yaml` provides the
@@ -327,3 +349,4 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | 1.0     | 2026-12-12 | Step 0.6 done: `Message` and `MemoryPolicy` in Conversation, `ChatMessage` in the Model Gateway, `SummarisingService`; `memory/` removed                         |
 | 1.1     | 2026-12-12 | Step 2 adds a token budget for the prompt (P12, known limitation 13)                                                                                             |
 | 1.2     | 2026-12-12 | Step 0.7 done: Session aggregate, `SessionRepositoryPort`, selection in the interfaces, knowledge space deleted with its session. Step 0 complete: release 0.4.0 |
+| 1.3     | 2026-12-12 | Step 1 done: SQLite persistence through SQLAlchemy and Alembic, `Source` entity, duplicates refused, sources listed                                              |

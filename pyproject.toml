@@ -18,6 +18,8 @@ dependencies = [
   "fastapi==0.128.0",
   "langchain>=1.2.1",
   "loguru>=0.7.3",
+  "sqlalchemy==2.0.46",
+  "alembic==1.20.1",
 ]
 description = "ChatterPy is a multi-provider, multi-protocol, multi-model ChatBOT with RAG"
 keywords = ["python", "langchain", "llm", "chatbot", "AI"]
@@ -171,6 +173,30 @@ name = "Conversation uses no LangChain: it has its own Message type"
 type = "forbidden"
 source_modules = ["chatterpy.conversation"]
 forbidden_modules = ["langchain", "langchain_core", "langchain_community", "langchain_ollama", "langchain_openai", "langchain_ibm"]
+
+[[tool.importlinter.contracts]]
+name = "Only adapters use SQLAlchemy and Alembic: domain, ports and application know repositories by their ports"
+type = "forbidden"
+source_modules = [
+  "chatterpy.conversation.application",
+  "chatterpy.conversation.domain",
+  "chatterpy.conversation.ports",
+  "chatterpy.knowledge.application",
+  "chatterpy.knowledge.domain",
+  "chatterpy.knowledge.ports",
+]
+forbidden_modules = ["alembic", "sqlalchemy"]
+
+[[tool.importlinter.contracts]]
+name = "Only the composition root runs the database migrations"
+type = "forbidden"
+source_modules = [
+  "chatterpy.conversation",
+  "chatterpy.core",
+  "chatterpy.knowledge",
+  "chatterpy.model_gateway",
+]
+forbidden_modules = ["chatterpy.migrations"]
 
 [[tool.importlinter.contracts]]
 name = "core depends on no other Chatterpy package"

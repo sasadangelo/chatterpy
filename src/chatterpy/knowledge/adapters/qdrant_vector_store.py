@@ -13,6 +13,9 @@ from qdrant_client.http.models import Distance, VectorParams
 from chatterpy.core import LoggerManager
 from chatterpy.model_gateway.ports.embedding_model import EmbeddingModelPort
 
+# The payload key of the source ID in each chunk
+SOURCE_ID = "source_id"
+
 
 class _PortEmbeddings(Embeddings):
     """LangChain's Embeddings interface on an EmbeddingModelPort, as LangChain's Qdrant store requires."""
@@ -62,10 +65,10 @@ class QdrantVectorStoreAdapter:
         self._client: QdrantClient | None = None
         self._stores: dict[str, QdrantVectorStore] = {}
 
-    def add_chunks(self, collection: str, chunks: list[str]) -> None:
-        """Embed and store chunks in a collection, creating it if needed."""
+    def add_chunks(self, collection: str, chunks: list[str], source_id: str) -> None:
+        """Embed and store chunks in a collection, creating it if needed; each payload has the source ID."""
         if chunks:
-            self._store(collection).add_texts(texts=chunks)
+            self._store(collection).add_texts(texts=chunks, metadatas=[{SOURCE_ID: source_id}] * len(chunks))
 
     def search(self, collection: str, query: str, k: int) -> list[str]:
         """The k chunks of a collection closest to the query, creating the collection if needed."""

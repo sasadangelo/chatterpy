@@ -115,3 +115,11 @@ rag:
   embedding_vector_size: 768
   # embedding_distance_function allowed values: Cosine, Euclid, Dot
   embedding_distance_function: Cosine
+
+####################################################################################################
+# Database: sessions, messages, knowledge spaces and the list of their documents
+####################################################################################################
+database:
+  # A SQLAlchemy URL; for SQLite "~" is expanded and a relative path is relative to the project root
+  url: sqlite:///~/.chatterpy/chatterpy.db
+  echo: false

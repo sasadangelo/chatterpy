@@ -12,6 +12,7 @@ from chatterpy.bootstrap import ChatServices
 from chatterpy.conversation.domain.message import Message, Role
 from chatterpy.conversation.domain.session import Session
 from chatterpy.interfaces.streamlit.page import Page
+from chatterpy.knowledge.domain.source import Source, SourceStatus
 
 
 # This class is responsible for displaying the ChatBOT page using Streamlit.
@@ -136,6 +137,22 @@ class ChatBotPage(Page):
                     success, message = ingestion.ingest_wikipedia(current_session.knowledge_space_id, wikipedia_url)
                 (st.sidebar.success if success else st.sidebar.error)(body=message)
 
+        self.__render_sources(ingestion.list_sources(current_session.knowledge_space_id))
+
+    # The documents of the selected session, with their status
+    @staticmethod
+    def __render_sources(sources: list[Source]) -> None:
+        st.sidebar.markdown(body=f"**Documents ({len(sources)}):**")
+        if not sources:
+            st.sidebar.caption(body="No documents in this session yet.")
+        for source in sources:
+            if source.status is SourceStatus.READY:
+                st.sidebar.caption(body=f"📄 {source.name} · {source.chunk_count} chunks")
+            elif source.status is SourceStatus.FAILED:
+                st.sidebar.caption(body=f"⚠️ {source.name} · failed: {source.error}")
+            else:
+                st.sidebar.caption(body=f"⏳ {source.name} · being ingested")
+
     # Clear the conversation
     def __init_messages(self) -> None:
         clear_button: bool = st.sidebar.button(label="🗑️ Clear Conversation", key="clear")
@@ -150,6 +167,7 @@ class ChatBotPage(Page):
         sessions: list[Session] = services.sessions.list_sessions()
         selected: str | None = st.session_state.get("selected_session_id")
         if selected is None or not any(session.id == selected for session in sessions):
-            selected = sessions[0].id if sessions else services.sessions.create_session().id
+            # the most recent session, or a new one when there are none
+            selected = sessions[-1].id if sessions else services.sessions.create_session().id
             st.session_state.selected_session_id = selected
         return selected

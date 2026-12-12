@@ -12,8 +12,8 @@ class VectorStorePort(Protocol):
     A collection is created the first time it is used.
     """
 
-    def add_chunks(self, collection: str, chunks: list[str]) -> None:
-        """Embed and store chunks in a collection."""
+    def add_chunks(self, collection: str, chunks: list[str], source_id: str) -> None:
+        """Embed and store chunks in a collection, each recording the ID of the source it comes from."""
         ...
 
     def search(self, collection: str, query: str, k: int) -> list[str]:

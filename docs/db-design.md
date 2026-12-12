@@ -157,6 +157,10 @@ IDENTITY`, `VARCHAR(36)` → `UUID`, `TIMESTAMP` → `TIMESTAMPTZ`, `metadata_js
    named CHECK constraints work in both.
 9. **Later columns arrive by migration.** `owner_id` on sessions and knowledge spaces (step 4, with the `users`
    table) and the session settings (step 2) are added by Alembic migrations, not designed now.
+10. **Each context declares its own tables.** `conversation/adapters/sqlalchemy_models.py` and
+    `knowledge/adapters/sqlalchemy_models.py` each have their own declarative base, so a foreign key across contexts
+    cannot be declared. The Alembic migrations in `src/chatterpy/migrations/` cover both, and the composition root
+    runs them at start.
 
 ## Normalisation Notes
 
@@ -181,6 +185,7 @@ Sessions are listed by `created_at` without an index: a user has tens of session
 
 ## Change Log
 
-| Version | Date       | Change                                                                             |
-| ------- | ---------- | ---------------------------------------------------------------------------------- |
-| 0.1     | 2026-12-12 | Initial design for migration step 1: sessions, messages, knowledge spaces, sources |
+| Version | Date       | Change                                                                                                  |
+| ------- | ---------- | ------------------------------------------------------------------------------------------------------- |
+| 0.1     | 2026-12-12 | Initial design for migration step 1: sessions, messages, knowledge spaces, sources                      |
+| 0.2     | 2026-12-12 | Implemented: SQLAlchemy models and repository adapters per context, Alembic revision 0001 (decision 10) |

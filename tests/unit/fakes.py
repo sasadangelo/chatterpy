@@ -6,7 +6,12 @@
 
 from collections.abc import Iterator
 
+from chatterpy.knowledge.domain.knowledge_space import Embedding, KnowledgeSpace
+from chatterpy.knowledge.domain.source import Source, SourceStatus
+from chatterpy.knowledge.ports.source_repository import DuplicateSourceError, UnknownKnowledgeSpaceError
 from chatterpy.model_gateway.ports.chat_model import ChatMessage, ChatRole
+
+EMBEDDING = Embedding(provider="ollama", model="m", vector_size=768, distance_function="Cosine")
 
 
 class FakeRetrieval:
@@ -54,13 +59,18 @@ class FakeChatModel:
 class InMemoryVectorStore:
     """VectorStorePort kept in memory: search returns a collection's chunks in insertion order."""
 
-    def __init__(self) -> None:
+    def __init__(self, fail_with: Exception | None = None) -> None:
         self.collections: dict[str, list[str]] = {}
+        self.source_ids: dict[str, list[str]] = {}
         self.searches: list[tuple[str, str, int]] = []
         self.closed = False
+        self.fail_with = fail_with
 
-    def add_chunks(self, collection: str, chunks: list[str]) -> None:
+    def add_chunks(self, collection: str, chunks: list[str], source_id: str) -> None:
+        if self.fail_with is not None:
+            raise self.fail_with
         self.collections.setdefault(collection, []).extend(chunks)
+        self.source_ids.setdefault(collection, []).extend([source_id] * len(chunks))
 
     def search(self, collection: str, query: str, k: int) -> list[str]:
         self.searches.append((collection, query, k))
@@ -74,15 +84,58 @@ class InMemoryVectorStore:
 
 
 class FakeLoader:
-    """SourceLoaderPort returning a fixed text and recording the sources it was given."""
+    """SourceLoaderPort returning a fixed text and recording the locations and contents it was given."""
 
     def __init__(self, text: str) -> None:
         self.text = text
-        self.loaded: list[object] = []
+        self.loaded: list[tuple[str, bytes | None]] = []
 
-    def load(self, source: object) -> str:
-        self.loaded.append(source)
+    def load(self, location: str, content: bytes | None = None) -> str:
+        self.loaded.append((location, content))
         return self.text
+
+
+class InMemoryKnowledgeSpaceRepository:
+    """KnowledgeSpaceRepositoryPort in memory; deleting a knowledge space deletes its sources, as the database does."""
+
+    def __init__(self, sources: "InMemorySourceRepository | None" = None) -> None:
+        self.spaces: dict[str, KnowledgeSpace] = {}
+        self.sources = sources
+
+    def add(self, knowledge_space: KnowledgeSpace) -> None:
+        self.spaces[knowledge_space.id] = knowledge_space
+
+    def get(self, knowledge_space_id: str) -> KnowledgeSpace | None:
+        return self.spaces.get(knowledge_space_id)
+
+    def delete(self, knowledge_space_id: str) -> bool:
+        if self.sources is not None:
+            self.sources.sources = [s for s in self.sources.sources if s.knowledge_space_id != knowledge_space_id]
+        return self.spaces.pop(knowledge_space_id, None) is not None
+
+
+class InMemorySourceRepository:
+    """SourceRepositoryPort in memory, refusing duplicates as the database's partial unique index does."""
+
+    def __init__(self, knowledge_spaces: InMemoryKnowledgeSpaceRepository | None = None) -> None:
+        self.sources: list[Source] = []
+        self.knowledge_spaces = knowledge_spaces
+        self.saved: list[tuple[str, SourceStatus]] = []
+
+    def add(self, source: Source) -> None:
+        if self.knowledge_spaces is not None and self.knowledge_spaces.get(source.knowledge_space_id) is None:
+            raise UnknownKnowledgeSpaceError(source.knowledge_space_id)
+        for held in self.sources:
+            same = (held.knowledge_space_id, held.content_hash) == (source.knowledge_space_id, source.content_hash)
+            if same and held.status is not SourceStatus.FAILED:
+                raise DuplicateSourceError(source)
+        self.sources.append(source)
+
+    def save(self, source: Source) -> None:
+        self.saved.append((source.id, source.status))
+
+    def list(self, knowledge_space_id: str) -> list[Source]:
+        return [source for source in self.sources if source.knowledge_space_id == knowledge_space_id]
 
 
 class WordSplitter:

@@ -274,8 +274,12 @@ configuration, **so that** every session follows the same instructions.
 **Acceptance criteria:**
 
 - **Given** a session ID, **When** I run DataWaeve with `--session <ID>` and one or more `--pdf` options, each a file or
-  a folder, **Then** all the PDF files are chunked and stored in that session's knowledge space, and the total number
-  of stored chunks is printed.
+  a folder, **Then** each PDF file is chunked and stored in that session's knowledge space as a document of its own,
+  and the number of chunks stored for each is printed.
+- **Given** a session ID that does not exist, **When** I run DataWaeve, **Then** it refuses to run and says where to
+  find the ID.
+- **Given** a PDF file already in the session, even with another name, **When** I run DataWaeve, **Then** it reports
+  the file as already there and stores nothing for it.
 - **Given** a path that does not exist or is not a PDF, or a folder with no PDF files, **When** I run DataWaeve,
   **Then** it reports the problem for that path and goes on with the others.
 - **Given** no `--session`, **When** I run DataWaeve, **Then** it refuses to run, so documents never go into a shared
@@ -285,7 +289,8 @@ configuration, **so that** every session follows the same instructions.
 
 **Edge cases / notes:**
 
-- See known limitations 2 and 3.
+- See known limitation 2.
+- DataWaeve exits with an error when a document could not be added.
 - Without any `--pdf` or `--wikipedia`, DataWaeve prints its help and exits.
 
 ### JS-019 — Import Wikipedia pages into a session from the command line
@@ -301,6 +306,8 @@ they are imported in one run.
   imports the valid ones.
 - **Given** both `--pdf` and `--wikipedia` options, **When** I run DataWaeve, **Then** all the sources are imported in
   the same run.
+- **Given** a page already in the session, **When** I run DataWaeve with its URL, even spelled differently (mobile
+  site, encoded title, fragment), **Then** it reports the page as already there.
 
 ### JS-020 — Configure retrieval
 

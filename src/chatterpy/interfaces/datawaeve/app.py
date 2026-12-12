@@ -54,18 +54,27 @@ def main() -> None:
         parser.print_help()
         return
 
-    # Derive the session's knowledge space collection (1 session = 1 collection)
-    collection_name: str = KnowledgeSpace(knowledge_space_id=args.session).vector_collection_name
-    print(f"Target session: {args.session}")
-    print(f"Target collection: {collection_name}")
-
-    # Load data from all the supported data sources
     knowledge: KnowledgeServices = build_knowledge_services(settings)
     try:
+        # The session must exist: its knowledge space is in the database, created with the session
+        knowledge_space: KnowledgeSpace | None = knowledge.retrieval.get_knowledge_space(args.session)
+        if knowledge_space is None:
+            _fail(
+                f"No session with ID {args.session}. "
+                "Get the ID from the running chatbot: '/list' in the CLI, or the sidebar in the GUI."
+            )
+            return
+        print(f"Target session: {args.session}")
+        print(f"Target collection: {knowledge_space.vector_collection_name}")
+
         datawaeve_cli: DataWeaveCLI = DataWeaveCLI(ingestion_service=knowledge.ingestion)
-        datawaeve_cli.load_pdf_sources(pdf_paths=args.pdf) if args.pdf else []
-        datawaeve_cli.load_wikipedia_sources(wikipedia_urls=args.wikipedia) if args.wikipedia else []
-        datawaeve_cli.process_sources(knowledge_space_id=args.session)
+        if args.pdf:
+            datawaeve_cli.load_pdf_sources(pdf_paths=args.pdf)
+        if args.wikipedia:
+            datawaeve_cli.load_wikipedia_sources(wikipedia_urls=args.wikipedia)
+        failed: int = datawaeve_cli.process_sources(knowledge_space_id=args.session)
+        if failed:
+            sys.exit(1)
     except ConnectionError as e:
         _fail(f"Connection error: {e}")
     except RuntimeError as e:

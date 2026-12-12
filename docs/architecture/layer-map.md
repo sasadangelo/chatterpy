@@ -14,12 +14,12 @@ chatterpy/
 │   │   ├── domain/                    # Session, Message, SessionSettings, MemoryPolicy
 │   │   ├── application/               # SessionService, AnsweringService, SummarisingService
 │   │   ├── ports/                     # SessionRepositoryPort, RetrievalPort
-│   │   └── adapters/                  # InMemorySessionRepositoryAdapter; SQLite in roadmap step 1
+│   │   └── adapters/                  # SqlAlchemySessionRepositoryAdapter, InMemorySessionRepositoryAdapter
 │   ├── knowledge/                     # bounded context: knowledge spaces, sources, retrieval
 │   │   ├── domain/                    # KnowledgeSpace, Source, SourceStatus
 │   │   ├── application/               # IngestionService, RetrievalService, SourceService
 │   │   ├── ports/                     # VectorStorePort, SourceLoaderPort, TextSplitterPort, repository ports
-│   │   └── adapters/                  # QdrantVectorStoreAdapter, Pdf/WikipediaSourceLoaderAdapter, SQLite
+│   │   └── adapters/                  # QdrantVectorStoreAdapter, Pdf/WikipediaSourceLoaderAdapter, SqlAlchemy*
 │   ├── model_gateway/                 # bounded context: chat and embedding models
 │   │   ├── domain/                    # ChatMessage (ModelSettings in roadmap step 2)
 │   │   ├── ports/                     # ChatModelPort (publishes ChatMessage), ChatModelFactoryPort, EmbeddingModelPort
@@ -32,7 +32,8 @@ chatterpy/
 │   ├── interfaces/                    # inbound adapters
 │   │   ├── api/                       # FastAPI: routers, schemas, WebSocket chat, auth
 │   │   └── streamlit/                 # transitional in-process UI (ADR-003)
-│   ├── core/                          # config.py (settings model), log.py
+│   ├── core/                          # config.py (settings model), log.py, database.py (engine)
+│   ├── migrations/                    # Alembic migrations of every context's tables, run at start
 │   └── bootstrap.py                   # composition root (ADR-005)
 ├── clients/
 │   └── cli/                           # DataWaeve, HTTP client of the RAG API
@@ -65,19 +66,19 @@ The chat clients are not in this repository: the `golem` CLI and the web client 
 A port's name ends in `Port`; an adapter's name ends in `Adapter` and starts with the technology it uses, so
 `QdrantVectorStoreAdapter` implements `VectorStorePort`.
 
-| Used by      | Port                                    | Direction | Implemented by                                                       |
-| ------------ | --------------------------------------- | --------- | -------------------------------------------------------------------- |
-| conversation | `SessionRepositoryPort`                 | Outbound  | SQLite adapter; `InMemorySessionRepositoryAdapter`                   |
-| conversation | `RetrievalPort`                         | Outbound  | `knowledge.application.RetrievalService`                             |
-| conversation | `ChatModelFactoryPort`                  | Outbound  | `model_gateway` adapters                                             |
-| knowledge    | `VectorStorePort`                       | Outbound  | `QdrantVectorStoreAdapter` (local or server); in-memory fake (tests) |
-| knowledge    | `SourceLoaderPort`                      | Outbound  | `PdfSourceLoaderAdapter`, `WikipediaSourceLoaderAdapter`             |
-| knowledge    | `TextSplitterPort`                      | Outbound  | `TokenTextSplitterAdapter`                                           |
-| knowledge    | `KnowledgeSpaceRepositoryPort`          | Outbound  | SQLite adapter; in-memory (tests)                                    |
-| knowledge    | `SourceRepositoryPort`                  | Outbound  | SQLite adapter; in-memory (tests)                                    |
-| knowledge    | `EmbeddingModelPort`                    | Outbound  | `OllamaEmbeddingModelAdapter`                                        |
-| identity     | `UserRepositoryPort`                    | Outbound  | SQLite adapter; in-memory (tests)                                    |
-| identity     | `PasswordHasherPort`, `TokenIssuerPort` | Outbound  | Library adapters                                                     |
+| Used by      | Port                                    | Direction | Implemented by                                                           |
+| ------------ | --------------------------------------- | --------- | ------------------------------------------------------------------------ |
+| conversation | `SessionRepositoryPort`                 | Outbound  | `SqlAlchemySessionRepositoryAdapter`; `InMemorySessionRepositoryAdapter` |
+| conversation | `RetrievalPort`                         | Outbound  | `knowledge.application.RetrievalService`                                 |
+| conversation | `ChatModelFactoryPort`                  | Outbound  | `model_gateway` adapters                                                 |
+| knowledge    | `VectorStorePort`                       | Outbound  | `QdrantVectorStoreAdapter` (local or server); in-memory fake (tests)     |
+| knowledge    | `SourceLoaderPort`                      | Outbound  | `PdfSourceLoaderAdapter`, `WikipediaSourceLoaderAdapter`                 |
+| knowledge    | `TextSplitterPort`                      | Outbound  | `TokenTextSplitterAdapter`                                               |
+| knowledge    | `KnowledgeSpaceRepositoryPort`          | Outbound  | `SqlAlchemyKnowledgeSpaceRepositoryAdapter`; in-memory (tests)           |
+| knowledge    | `SourceRepositoryPort`                  | Outbound  | `SqlAlchemySourceRepositoryAdapter`; in-memory (tests)                   |
+| knowledge    | `EmbeddingModelPort`                    | Outbound  | `OllamaEmbeddingModelAdapter`                                            |
+| identity     | `UserRepositoryPort`                    | Outbound  | SQLite adapter; in-memory (tests)                                        |
+| identity     | `PasswordHasherPort`, `TokenIssuerPort` | Outbound  | Library adapters                                                         |
 
 ## Dependency Rules
 

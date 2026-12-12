@@ -6,6 +6,7 @@ from chatterpy.bootstrap import ChatServices, build_chat_services, load_app_sett
 from chatterpy.conversation.application.session_service import SessionService
 from chatterpy.conversation.domain.session import Session
 from chatterpy.core import AppSettings, LoggerManager
+from chatterpy.knowledge.domain.source import Source, SourceStatus
 
 # Load .env and the configuration file
 settings: AppSettings = load_app_settings()
@@ -28,10 +29,13 @@ class Selection:
 
     @classmethod
     def ensure(cls) -> str:
-        """The selected session, creating one when there is none, or when the selected one was deleted."""
+        """
+        The selected session. When there is none, or the selected one was deleted, the most recent session is
+        selected, or a new one is created if there are no sessions.
+        """
         sessions: list[Session] = session_service.list_sessions()
         if not any(session.id == cls.session_id for session in sessions):
-            cls.session_id = sessions[0].id if sessions else session_service.create_session().id
+            cls.session_id = sessions[-1].id if sessions else session_service.create_session().id
         return cls.session_id
 
 
@@ -47,6 +51,7 @@ print("  /delete    - Delete a session")
 print("  /list      - List all sessions")
 print("  /switch    - Switch to a different session")
 print("  /clear     - Clear current conversation")
+print("  /sources   - List the documents of the current session")
 print("  quit       - Exit the application")
 print("\nStart the conversation (Type 'quit' or press 'CTRL-D' to exit)")
 
@@ -59,6 +64,23 @@ def print_sessions(numbered: bool) -> list[Session]:
         prefix = f"{i}. " if numbered else ""
         print(f"  {prefix}{marker} {session.name} ({session.id})")
     return sessions
+
+
+def print_sources() -> None:
+    """Print the documents of the selected session, with their status."""
+    sources: list[Source] = services.knowledge.ingestion.list_sources(Selection.session_id)
+    print(f"\nDocuments ({len(sources)}):")
+    for source in sources:
+        if source.status is SourceStatus.READY:
+            detail = f"{source.chunk_count} chunks"
+        elif source.status is SourceStatus.FAILED:
+            detail = f"failed: {source.error}"
+        else:
+            detail = "being ingested"
+        print(f"  {source.name} ({source.kind.value}, {detail})")
+    if not sources:
+        print("  none: add PDFs or Wikipedia pages with DataWaeve, or from the GUI")
+    print()
 
 
 def choose_session(prompt: str) -> Session | None:
@@ -115,6 +137,9 @@ def handle_command(command: str) -> None:
                 if session.id == Selection.session_id:
                     print(f"✓ Switched to session: {Selection.ensure()}")
 
+    elif cmd == "/sources":
+        print_sources()
+
     elif cmd == "/clear":
         session_service.clear_conversation(Selection.session_id)
         print("✓ Conversation cleared")
@@ -122,7 +147,7 @@ def handle_command(command: str) -> None:
 
     else:
         print(f"✗ Unknown command: {command}")
-        print("Available commands: /new, /delete, /list, /switch, /clear")
+        print("Available commands: /new, /delete, /list, /switch, /clear, /sources")
 
 
 # This is the main entry point of the ChatterPy command-line interface.

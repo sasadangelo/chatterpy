@@ -7,21 +7,22 @@
 from pathlib import Path
 
 from chatterpy.knowledge.adapters.pdf_source_loader import PdfSourceLoaderAdapter
-from chatterpy.knowledge.domain.source import Source, SourceKind
 
 SAMPLE = Path(__file__).resolve().parents[2] / "pdfs" / "Xenobi-Amilen.pdf"
 
 
-def test_file_folder_and_upload_give_the_same_text(tmp_path: Path) -> None:
+def test_file_and_upload_give_the_same_text() -> None:
     loader = PdfSourceLoaderAdapter()
 
-    from_file = loader.load(Source(SourceKind.PDF, str(SAMPLE)))
-    from_folder = loader.load(Source(SourceKind.PDF, str(SAMPLE.parent)))
-    from_upload = loader.load(Source(SourceKind.PDF, "upload.pdf", content=SAMPLE.read_bytes()))
+    from_file = loader.load(str(SAMPLE))
+    from_upload = loader.load("upload.pdf", content=SAMPLE.read_bytes())
 
     assert "Xenobi" in from_file
-    assert from_folder == from_file == from_upload
+    assert from_upload == from_file
 
 
-def test_missing_path_gives_no_text(tmp_path: Path) -> None:
-    assert PdfSourceLoaderAdapter().load(Source(SourceKind.PDF, str(tmp_path / "missing.pdf"))) == ""
+def test_missing_path_or_folder_gives_no_text(tmp_path: Path) -> None:
+    loader = PdfSourceLoaderAdapter()
+
+    assert loader.load(str(tmp_path / "missing.pdf")) == ""
+    assert loader.load(str(SAMPLE.parent)) == ""  # folders are expanded into files by DataWaeve

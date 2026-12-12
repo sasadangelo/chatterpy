@@ -25,8 +25,8 @@ Package `conversation/`: sessions, their history, and how a question becomes an 
 - **Lifecycle:** created by its owner, together with its knowledge space; named once from the first message, or renamed
   by its owner; deleted by its owner, which also deletes its knowledge space.
 - **Code:** `conversation/domain/session.py` → `Session` (`name_from_first_message`, `rename`), with no owner yet;
-  kept by `conversation/ports/session_repository.py` → `SessionRepositoryPort`, in memory by
-  `InMemorySessionRepositoryAdapter` until roadmap step 1; created, listed, renamed, cleared and deleted by
+  kept by `conversation/ports/session_repository.py` → `SessionRepositoryPort`, in the database by
+  `SqlAlchemySessionRepositoryAdapter` (in memory by `InMemorySessionRepositoryAdapter` in tests); created, listed, renamed, cleared and deleted by
   `conversation/application/session_service.py` → `SessionService`, which names the session in every operation
   (0.2.0: `chatbot/session.py`, `chatbot/session_manager.py` → `SessionManager`, which held the current session).
 
@@ -81,21 +81,23 @@ Package `knowledge/`: each session's documents, and the parts relevant to a ques
 - **Description:** the documents of one session, stored as chunks in the vector store.
 - **Natural key:** none; identified by its ID, equal to its session's ID.
 - **Attributes:** id — UUID; ownerId — the owner of its session; name (default "Knowledge Space" + first 8 characters
-  of the ID); collectionName (derived from the ID); embeddingProvider; embeddingModel; vectorSize; distanceFunction —
-  the embedding settings its collection was created with; sources — its Sources; createdAt. Its chunks (pieces of
+  of the ID); collectionName (derived from the ID); embedding — the Embedding its collection was created with;
+  sources — its Sources, kept by their own repository; createdAt. Its chunks (pieces of
   document text, at most the configured number of tokens) are kept in the vector store, not as domain objects.
 - **Lifecycle:** created with its session; its collection is created in the vector store the first time the session
   retrieves or ingests; receives chunks by ingestion; deleted, with its collection, when its session is deleted.
-- **Code:** `knowledge/domain/knowledge_space.py` → `KnowledgeSpace` (metadata only, no owner); deleted with its
-  collection by `RetrievalService.delete_knowledge_space`; its
-  chunks are stored and searched through `knowledge/ports/vector_store.py` → `VectorStorePort` (0.2.0:
+- **Rule:** its collection is searched, and receives new chunks, only with the embedding it was created with.
+- **Code:** `knowledge/domain/knowledge_space.py` → `KnowledgeSpace` (no owner yet), kept by
+  `knowledge/ports/knowledge_space_repository.py` → `KnowledgeSpaceRepositoryPort`
+  (`SqlAlchemyKnowledgeSpaceRepositoryAdapter`); deleted with its sources and collection by
+  `RetrievalService.delete_knowledge_space`; its chunks are stored and searched through `knowledge/ports/vector_store.py` → `VectorStorePort` (0.2.0:
   `rag/knowledge_space.py`, `rag/rag.py` → `RAG`, `databases/qdrant_db.py` → `QdrantDatabase`).
 
 ### Source (entity)
 
 - **Description:** a document added to a knowledge space, and where it comes from.
 - **Natural key:** its content hash, within its knowledge space; identified by its ID.
-- **Attributes:** id — UUID; kind — PDF (a file, an uploaded file or a folder of files) or Wikipedia page; name — file
+- **Attributes:** id — UUID; kind — PDF (a file, read from disk or uploaded) or Wikipedia page; name — file
   name or page title; location — path, file name or URL; contentHash — SHA-256 of the file's bytes, or of the
   normalised URL; status — pending, ready or failed; chunkCount; error — why ingestion failed; createdAt. For
   Wikipedia, the language edition is taken from the URL, which must be a Wikipedia page URL.
@@ -103,9 +105,20 @@ Package `knowledge/`: each session's documents, and the parts relevant to a ques
   earlier one failed.
 - **Lifecycle:** recorded as pending when ingestion starts; ready, with its number of chunks, when they are stored;
   failed, with the error, otherwise. Deleted with its chunks, or with its knowledge space.
-- **Code:** `knowledge/domain/source.py` → `Source`, `SourceKind`, still a value object (kind, location, content)
-  until roadmap step 1 (0.2.0: `datasources/pdf_source.py` → `PDFSource`, `datasources/wikipedia_source.py` →
-  `WikipediaSource`).
+- **Code:** `knowledge/domain/source.py` → `Source`, `SourceKind`, `SourceStatus`, `content_hash` (`mark_ready`,
+  `mark_failed`); kept by `knowledge/ports/source_repository.py` → `SourceRepositoryPort`
+  (`SqlAlchemySourceRepositoryAdapter`), which raises `DuplicateSourceError`; recorded by `IngestionService`, which
+  stores each chunk with the source's ID (0.2.0: `datasources/pdf_source.py` → `PDFSource`,
+  `datasources/wikipedia_source.py` → `WikipediaSource`).
+
+### Embedding (value object)
+
+- **Description:** how the chunks of a knowledge space are turned into vectors.
+- **Attributes:** provider; model; vectorSize; distanceFunction.
+- **Equality:** same four values. Chunks embedded with one Embedding cannot be compared with a question embedded with
+  another.
+- **Code:** `knowledge/domain/knowledge_space.py` → `Embedding`; the configured one comes from the `rag` section of
+  `config.yaml`.
 
 ### RetrievalSettings (value object)
 
