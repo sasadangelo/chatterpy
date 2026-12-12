@@ -24,7 +24,7 @@ keywords = ["python", "langchain", "llm", "chatbot", "AI"]
 name = "chatterpy"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
-version = "0.4.0"
+version = "0.4.1"
 
 [dependency-groups]
 dev = [
