@@ -15,7 +15,14 @@ from chatterpy.conversation.ports.session_repository import SessionRepositoryPor
 from chatterpy.core import LoggerManager
 from chatterpy.model_gateway.ports.chat_model import ChatMessage, ChatModelPort
 
-CONTEXT_PREAMBLE = "RELEVANT CONTEXT:\nUse the following information to answer the user's question:"
+# Says where the excerpts come from: without it, the model takes them for something the user wrote earlier in the
+# conversation ("as you told me before")
+CONTEXT_PREAMBLE = (
+    "DOCUMENT EXCERPTS:\n"
+    "The following excerpts were retrieved for this question from the documents the user added to this session. "
+    "They are not part of the conversation. Use them to answer, and tell the user that the information comes from "
+    "their documents."
+)
 
 
 class AnsweringService:

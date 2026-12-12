@@ -7,7 +7,7 @@
 import pytest
 
 from chatterpy.conversation.adapters.in_memory_session_repository import InMemorySessionRepositoryAdapter
-from chatterpy.conversation.application.answering_service import AnsweringService
+from chatterpy.conversation.application.answering_service import CONTEXT_PREAMBLE, AnsweringService
 from chatterpy.conversation.application.session_service import SessionNotFoundError, SessionService
 from chatterpy.conversation.application.summarising_service import SummarisingService
 from chatterpy.conversation.domain.memory_policy import MemoryKind, MemoryPolicy
@@ -94,7 +94,8 @@ def test_retrieved_context_is_sent_before_the_question_and_not_stored() -> None:
     assert retrieval.questions == [(chat.session_id, "question")]
     system, context, question = chat.chat_model.streamed[0]
     assert (system.role, context.role, question.role) == (ChatRole.SYSTEM, ChatRole.SYSTEM, ChatRole.USER)
-    assert "chunk A\nchunk B" in context.content
+    assert context.content == f"{CONTEXT_PREAMBLE}\n\nchunk A\nchunk B"
+    assert "documents the user added" in context.content  # the model must not take it for the user's words
     # known limitation 1: the context is for this question only
     assert chat.stored() == [(Role.USER, "question"), (Role.ASSISTANT, "Hello")]
 
@@ -106,8 +107,8 @@ def test_old_contexts_are_not_sent_again() -> None:
     chat.ask("second")
 
     second_prompt = chat.chat_model.streamed[1]
-    assert sum("RELEVANT CONTEXT" in m.content for m in second_prompt) == 1
-    assert second_prompt[-2].content.startswith("RELEVANT CONTEXT")
+    assert sum(CONTEXT_PREAMBLE in m.content for m in second_prompt) == 1
+    assert second_prompt[-2].content.startswith(CONTEXT_PREAMBLE)
 
 
 def test_disabled_retrieval_is_not_called() -> None:
