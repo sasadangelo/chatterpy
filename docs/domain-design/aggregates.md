@@ -23,12 +23,14 @@ One aggregate per context that keeps state: the Model Gateway has none.
 ## KnowledgeSpace (Knowledge context)
 
 - **Root:** `KnowledgeSpace`
-- **Members:** none as domain objects; its chunks are kept in the vector store.
+- **Members:** its Sources. Their chunks are kept in the vector store, not as domain objects.
 - **Invariants:**
   - _A knowledge space belongs to exactly one session_, and its ID is that session's ID. Its owner is the session's
     owner.
   - _Only its owner can add documents to it or retrieve from it._
-  - _Chunks are only added._ Ingestion never removes or replaces chunks.
+  - _A document is held once._ A Source with the same content hash as one already ingested, or being ingested, is
+    refused.
+  - _Chunks are only added by ingestion._ They are removed only with their Source or their knowledge space.
   - _All chunks of a knowledge space are embedded with the same model and vector size_, the ones configured when its
     collection was created.
 - **Commands:** IngestSource, Retrieve, DeleteKnowledgeSpace.

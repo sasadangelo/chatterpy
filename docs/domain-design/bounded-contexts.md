@@ -12,7 +12,7 @@ _Part of the [Chatterpy domain design](README.md)._
 ## Knowledge (supporting)
 
 - **Responsibility:** keeps each session's documents and finds the parts relevant to a question.
-- **Owns:** the KnowledgeSpace aggregate; Source; RetrievalSettings; the
+- **Owns:** the KnowledgeSpace aggregate and its Sources; RetrievalSettings; the
   Ingestion and Retrieval services.
 - **Code:** `knowledge/` (0.2.0: `rag/`, `datasources/`, `datawaeve/`, `databases/`).
 

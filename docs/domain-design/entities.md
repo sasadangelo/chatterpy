@@ -81,7 +81,8 @@ Package `knowledge/`: each session's documents, and the parts relevant to a ques
 - **Description:** the documents of one session, stored as chunks in the vector store.
 - **Natural key:** none; identified by its ID, equal to its session's ID.
 - **Attributes:** id — UUID; ownerId — the owner of its session; name (default "Knowledge Space" + first 8 characters
-  of the ID); collectionName (derived from the ID); embeddingProvider; embeddingModel; createdAt. Its chunks (pieces of
+  of the ID); collectionName (derived from the ID); embeddingProvider; embeddingModel; vectorSize; distanceFunction —
+  the embedding settings its collection was created with; sources — its Sources; createdAt. Its chunks (pieces of
   document text, at most the configured number of tokens) are kept in the vector store, not as domain objects.
 - **Lifecycle:** created with its session; its collection is created in the vector store the first time the session
   retrieves or ingests; receives chunks by ingestion; deleted, with its collection, when its session is deleted.
@@ -90,15 +91,21 @@ Package `knowledge/`: each session's documents, and the parts relevant to a ques
   chunks are stored and searched through `knowledge/ports/vector_store.py` → `VectorStorePort` (0.2.0:
   `rag/knowledge_space.py`, `rag/rag.py` → `RAG`, `databases/qdrant_db.py` → `QdrantDatabase`).
 
-### Source (value object)
+### Source (entity)
 
-- **Description:** where a document comes from.
-- **Attributes:** kind — PDF (a file, an uploaded file or a folder of files) or Wikipedia page; location — path, file
-  name or URL; content — the bytes of an uploaded file. For Wikipedia, the language edition is taken from the URL,
-  which must be a Wikipedia page URL.
-- **Equality:** same kind, location and content.
-- **Code:** `knowledge/domain/source.py` → `Source`, `SourceKind` (0.2.0: `datasources/pdf_source.py` → `PDFSource`,
-  `datasources/wikipedia_source.py` → `WikipediaSource`).
+- **Description:** a document added to a knowledge space, and where it comes from.
+- **Natural key:** its content hash, within its knowledge space; identified by its ID.
+- **Attributes:** id — UUID; kind — PDF (a file, an uploaded file or a folder of files) or Wikipedia page; name — file
+  name or page title; location — path, file name or URL; contentHash — SHA-256 of the file's bytes, or of the
+  normalised URL; status — pending, ready or failed; chunkCount; error — why ingestion failed; createdAt. For
+  Wikipedia, the language edition is taken from the URL, which must be a Wikipedia page URL.
+- **Rule:** a knowledge space holds a document once: a Source with the same content hash is refused, unless the
+  earlier one failed.
+- **Lifecycle:** recorded as pending when ingestion starts; ready, with its number of chunks, when they are stored;
+  failed, with the error, otherwise. Deleted with its chunks, or with its knowledge space.
+- **Code:** `knowledge/domain/source.py` → `Source`, `SourceKind`, still a value object (kind, location, content)
+  until roadmap step 1 (0.2.0: `datasources/pdf_source.py` → `PDFSource`, `datasources/wikipedia_source.py` →
+  `WikipediaSource`).
 
 ### RetrievalSettings (value object)
 

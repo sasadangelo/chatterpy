@@ -60,14 +60,21 @@ classDiagram
             name : text
             collectionName : text
             embeddingModel : text
+            vectorSize : integer
+            distanceFunction : text
             createdAt : timestamp
             ingest(source)
             retrieve(question, k) chunk list
         }
         class Source {
-            <<Value object>>
+            <<Entity>>
+            id : UUID
             kind : PDF / Wikipedia page
-            location : path, file name or URL
+            name : text
+            location : path or URL
+            contentHash : text
+            status : pending / ready / failed
+            chunkCount : integer
         }
         class RetrievalSettings {
             <<Value object>>
@@ -106,7 +113,7 @@ classDiagram
     Conversation "1" *-- "0..*" Message : history
     Conversation --> MemoryPolicy : trimmed by
     Session ..> KnowledgeSpace : by ID, same value as Session id
-    Source ..> KnowledgeSpace : ingested into, as chunks
+    KnowledgeSpace "1" *-- "0..*" Source : contains
     KnowledgeSpace --> RetrievalSettings : split, embedded and searched with
     Message ..> ChatMessage : translated into, for a prompt
 ```
@@ -179,7 +186,7 @@ frontend, CLI), and every request names its session explicitly
     ([ADR-010](../architecture/decisions.md#adr-010--identity-is-a-fourth-bounded-context-ownership-is-checked-in-application-services)).
 11. **Deleting a session deletes its knowledge space.** The knowledge space reacts to `SessionDeleted`, which removes
     the orphaned collections of 0.2.0 ([known limitation 4](../requirements/README.md#known-limitations)).
-12. **A value object only when it groups values or has variants.** Message, MemoryPolicy, Source, RetrievalSettings,
+12. **A value object only when it groups values or has variants.** Message, MemoryPolicy, RetrievalSettings,
     ModelSettings and ChatMessage hold several values that only make sense together, so they are value objects. A single value
     with a rule is a plain attribute, and the rule lives in the method of the root that sets it: the session name is
     text, shortened by `Session.nameFromFirstMessage`; the IDs are UUIDs; a chunk is text; the system message is text.
@@ -188,22 +195,30 @@ frontend, CLI), and every request names its session explicitly
     in its `domain/` package and are used by the other contexts only through its ports: the Model Gateway's
     ChatMessage is in `model_gateway/domain/`, published by `ChatModelPort`. Summarising is a Conversation service,
     because it decides what a history keeps; the Model Gateway only writes the text.
+14. **Source is an entity inside the KnowledgeSpace aggregate.** Each ingested document is recorded with its ID,
+    status (pending, ready, failed), number of chunks and a hash of its content, so a session's documents can be
+    listed and deleted one by one, and the same document is not ingested twice into a knowledge space
+    ([known limitations 5 and 6](../requirements/README.md#known-limitations)). Its chunks stay in the vector store.
+    Settled with the [database design](../db-design.md); until step 1 the code still has Source as a value object.
 
 ## Differences from Chatterpy 0.2.0
 
 Where Chatterpy 0.2.0 differed from this model, and the [migration step](../architecture-migration.md) that aligns it.
 
-| Model                                        | Chatterpy 0.2.0                                              | Migration step | Status |
-| -------------------------------------------- | ------------------------------------------------------------ | -------------- | ------ | --- | ----------------------------- | ------------------------------------------------------------------ | -------- | ---- | --- | ---------------------------------------------- | ---------------------------- | --- | ---- | --- | ------------------------------------------- | -------- | --- | ----- |
-| Configuration passed by the composition root | Global `chatterpy_config` read by 18 modules                 | 0.2            | Done   |
-| Each context in its own package, with ports  | `chatbot/`, `rag/`, `protocols/`, `memory/`, ...             | 0.3–0.6        | Done   |
-| Message is a domain type                     | LangChain `HumanMessage`, `AIMessage`, `SystemMessage`       | 0.6            | Done   |
-| Retrieved context is not stored              | Stored in the history as a `SystemMessage` on every question | 0.6            | Done   |     | Session is the aggregate root | `SessionManager` holds all sessions and the current one, in memory | 0.3, 0.7 | Done |     | Deleting a session deletes its knowledge space | The collection stays on disk | 0.7 | Done |     | Sessions and knowledge spaces have an owner | No users | 4   | To do |
+| Model                                          | Chatterpy 0.2.0                                                    | Migration step | Status |
+| ---------------------------------------------- | ------------------------------------------------------------------ | -------------- | ------ |
+| Configuration passed by the composition root   | Global `chatterpy_config` read by 18 modules                       | 0.2            | Done   |
+| Each context in its own package, with ports    | `chatbot/`, `rag/`, `protocols/`, `memory/`, ...                   | 0.3–0.6        | Done   |
+| Message is a domain type                       | LangChain `HumanMessage`, `AIMessage`, `SystemMessage`             | 0.6            | Done   |
+| Retrieved context is not stored                | Stored in the history as a `SystemMessage` on every question       | 0.6            | Done   |
+| Session is the aggregate root                  | `SessionManager` holds all sessions and the current one, in memory | 0.3, 0.7       | Done   |
+| Deleting a session deletes its knowledge space | The collection stays on disk                                       | 0.7            | Done   |
+| Sessions and knowledge spaces are persisted    | Kept in memory; lost at every restart                              | 1              | To do  |
+| Source is an entity, recorded with its status  | Not recorded: documents cannot be listed, duplicates are ingested  | 1              | To do  |
+| Sessions and knowledge spaces have an owner    | No users                                                           | 4              | To do  |
 
 ## Open Questions
 
-- Should a KnowledgeSpace record which sources it contains, so it can list them and skip duplicates? (The roadmap's
-  `sources` table suggests yes; to settle with `/db-design`.)
 - Should the session ID and the knowledge space ID be decoupled, so a knowledge space could be shared between sessions
   or users (roadmap: shared spaces)?
 - Should the backend guarantee that a new user starts with one session, or leave it to the clients?
@@ -220,3 +235,4 @@ Where Chatterpy 0.2.0 differed from this model, and the [migration step](../arch
 | 0.4     | 2026-12-12 | MemoryPolicy chooses the messages to keep and to summarise (`select`); the Summarising service writes the summary; Conversation no longer builds the prompt                                                                                                                      |
 | 0.5     | 2026-12-12 | Domain model drawn by bounded context; RetrievalSettings, ModelSettings and the Model Gateway's ChatMessage in the diagram (6 value objects); design decision 13; status of each difference from 0.2.0                                                                           |
 | 0.6     | 2026-12-12 | Migration step 0.7: Session is the aggregate root in the code, kept by a SessionRepositoryPort; deleting a session deletes its knowledge space                                                                                                                                   |
+| 0.7     | 2026-12-12 | Database design for step 1: Source becomes an entity of the KnowledgeSpace aggregate (decision 14); KnowledgeSpace records vector size and distance function; open question on sources settled; differences table repaired                                                       |
