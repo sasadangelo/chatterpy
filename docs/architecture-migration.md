@@ -35,6 +35,7 @@ explained in one lesson of the [roadmap](ROADMAP.md).
 | P9  | Sessions live in process memory, with the current session held by the backend.                                                                                     | `src/chatbot/session_manager.py`       | Steps 1 and 3    |
 | P10 | The domain uses LangChain message types; retrieved context is stored in the history.                                                                               | `src/chatbot/`, `src/memory/`          | Step 0.6         |
 | P11 | Retrieval adds the closest chunks to every question, however far they are from it ([known limitation 12](requirements/README.md#known-limitations)).               | `knowledge/application/`               | Steps 2 and 6    |
+| P12 | Memory policies count messages, not tokens: a long conversation can exceed the model's context ([known limitation 13](requirements/README.md#known-limitations)).  | `conversation/domain/memory_policy.py` | Step 2           |
 
 ## Steps at a Glance
 
@@ -197,9 +198,16 @@ limitation 1 is closed.
   the distance function, so the default is chosen for the default model and documented next to it. This is the first
   half of known limitation 12; the second, follow-up questions searched without the history, is left to step 6, where
   the agent chooses the query.
+- Token budget for the prompt (P12, known limitation 13): `ChatModelPort` gains `count_tokens(messages)`, since each
+  provider has its own tokenizer, and the session's model settings carry its context size. The budget is the context
+  size minus the room for the answer (max tokens), the system message and the retrieved context. After the memory
+  policy has chosen the messages, `AnsweringService` keeps the most recent ones that fit: with the summary policy the
+  older ones are summarised, with the others they are dropped. A question that alone exceeds the budget is refused
+  with a clear message instead of being sent.
 
 **Done when:** two sessions can use two different models in the same run; a greeting in a session with documents
-gets no retrieved context, while a question about the documents does.
+gets no retrieved context, while a question about the documents does; a long conversation with a small-context model
+never sends a prompt larger than its context (unit tests with a fake token counter).
 
 ## Step 3 — FastAPI backend (Lesson 15)
 
@@ -313,3 +321,4 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | 0.8     | 2026-12-11 | Embeddings through `langchain_ollama` with a dedicated embedding model (`embeddinggemma-2:570m`, 768 dimensions): Ollama no longer embeds with chat models   |
 | 0.9     | 2026-12-11 | Step 2 adds a relevance threshold for retrieval (P11, known limitation 12); step 6 closes it with agentic RAG                                                |
 | 1.0     | 2026-12-12 | Step 0.6 done: `Message` and `MemoryPolicy` in Conversation, `ChatMessage` in the Model Gateway, `SummarisingService`; `memory/` removed                     |
+| 1.1     | 2026-12-12 | Step 2 adds a token budget for the prompt (P12, known limitation 13)                                                                                         |

@@ -141,6 +141,7 @@ Stored in `config.yaml`:
 - database path
 - vector database settings
 - minimum relevance score of a retrieved chunk
+- context size of each model, for the prompt's token budget
 
 #### Session settings
 
@@ -296,6 +297,7 @@ Chatterpy 0.3.0 is an intermediate release with the documents and the first half
 - keep `config.yaml` as defaults
 - allow current CLI and UI to read and modify those settings
 - retrieve only relevant chunks: a minimum similarity score, so a greeting gets no context
+- keep the prompt within the session model's context: a token budget, whatever the memory policy
 
 ### Lesson 15 — Backend APIs
 

@@ -29,7 +29,7 @@ evolution is in the [roadmap](../ROADMAP.md).
 | Job stories          | 22 (12 User, 10 Operator)       |
 | Acceptance criteria  | 67                              |
 | Business constraints | 9                               |
-| Known limitations    | 12                              |
+| Known limitations    | 13                              |
 
 ## Known Limitations
 
@@ -65,6 +65,10 @@ candidate for a fix or a roadmap item.
     greeting, adds the `top_k_chunks` closest chunks to the prompt, however far they are from it. The search uses the
     question alone, without the history, so a follow-up such as "and when was he born?" finds nothing useful
     (JS-011).
+13. **No memory policy knows the model's context limit.** The policies count messages, not tokens: buffer sends the
+    whole history, window the last exchanges however long they are, and nothing accounts for the system message, the
+    retrieved context or the room the answer needs. A long conversation can exceed the model's context: Ollama then
+    drops the start of the prompt without warning, OpenAI-compatible servers refuse the request (JS-002, JS-016).
 
 ## Open Questions
 
@@ -76,8 +80,9 @@ candidate for a fix or a roadmap item.
 
 ## Change Log
 
-| Version | Date       | Change                                                        |
-| ------- | ---------- | ------------------------------------------------------------- |
-| 0.1     | 2026-12-05 | Initial requirements, reverse-engineered from Chatterpy 0.2.0 |
-| 0.2     | 2026-12-11 | Known limitation 12: retrieval on every question              |
-| 0.3     | 2026-12-12 | Known limitation 1 fixed by migration step 0.6                |
+| Version | Date       | Change                                                         |
+| ------- | ---------- | -------------------------------------------------------------- |
+| 0.1     | 2026-12-05 | Initial requirements, reverse-engineered from Chatterpy 0.2.0  |
+| 0.2     | 2026-12-11 | Known limitation 12: retrieval on every question               |
+| 0.3     | 2026-12-12 | Known limitation 1 fixed by migration step 0.6                 |
+| 0.4     | 2026-12-12 | Known limitation 13: no policy knows the model's context limit |
