@@ -65,9 +65,12 @@ Each decision records the context, the choice and its consequences. Status is **
 - **Context:** messages must be persisted with role, content and metadata, and the domain should not depend on a
   framework's classes. Today LangChain message types are used everywhere.
 - **Decision:** Conversation defines `Message` (role: user, assistant, context, summary; content; metadata). The Model
-  Gateway adapters convert to and from LangChain messages. LangChain, Qdrant and SQLAlchemy are imported only in
-  adapters.
-- **Consequences:** a small conversion layer. The domain and application layers can be tested without LangChain.
+  Gateway, which serves Conversation and so cannot depend on it, defines `ChatMessage` (role: system, user, assistant;
+  content) in its ports. Conversation's application layer translates `Message` to `ChatMessage` when it builds a
+  prompt; the Model Gateway adapters convert `ChatMessage` to and from LangChain messages. LangChain, Qdrant and
+  SQLAlchemy are imported only in adapters.
+- **Consequences:** two small conversion layers. The domain and application layers can be tested without LangChain,
+  and the Model Gateway can be used by any context (or extracted) without knowing Conversation.
 
 ## ADR-008 — Answers are streamed over Server-Sent Events
 

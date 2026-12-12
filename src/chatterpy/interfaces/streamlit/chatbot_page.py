@@ -6,10 +6,10 @@ from collections.abc import Callable
 from typing import cast
 
 import streamlit as st
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from streamlit.delta_generator import DeltaGenerator
 
 from chatterpy.bootstrap import ChatServices
+from chatterpy.conversation.domain.message import Message, Role
 from chatterpy.interfaces.streamlit.page import Page
 
 
@@ -28,13 +28,10 @@ class ChatBotPage(Page):
 
         # Display chat history first
         services: ChatServices = cast(ChatServices, st.session_state.services)
-        messages: list[BaseMessage] = services.sessions.get_messages()
+        messages: list[Message] = services.sessions.get_messages()
         for message in messages:
-            if isinstance(message, AIMessage):
-                with st.chat_message(name="assistant"):
-                    st.markdown(body=message.content)
-            elif isinstance(message, HumanMessage):
-                with st.chat_message(name="user"):
+            if message.role in (Role.USER, Role.ASSISTANT):
+                with st.chat_message(name=message.role.value):
                     st.markdown(body=message.content)
 
         # Supervise user input
@@ -49,13 +46,10 @@ class ChatBotPage(Page):
                 full_response = ""
 
                 # Stream the response (the spinner is not needed with streaming)
-                for chunk in services.answering.get_answer(question=user_input):
-                    if chunk.content:
-                        # Handle content as string
-                        content = chunk.content if isinstance(chunk.content, str) else str(chunk.content)
-                        full_response += content
-                        # Show cursor while streaming
-                        message_placeholder.markdown(body=full_response + "▌")
+                for fragment in services.answering.get_answer(question=user_input):
+                    full_response += fragment
+                    # Show cursor while streaming
+                    message_placeholder.markdown(body=full_response + "▌")
 
                 # Display final response without cursor
                 message_placeholder.markdown(body=full_response)

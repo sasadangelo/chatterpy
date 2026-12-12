@@ -2,13 +2,12 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
-from collections.abc import Iterator
 from typing import Any
 
-from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_openai import ChatOpenAI
 
 from chatterpy.core import LoggerManager
+from chatterpy.model_gateway.adapters.langchain_chat_model import LangChainChatModelAdapter
 
 
 def translate_parameters(parameters: dict[str, Any]) -> dict[str, Any]:
@@ -23,7 +22,7 @@ def translate_parameters(parameters: dict[str, Any]) -> dict[str, Any]:
     return params
 
 
-class OpenAIChatModelAdapter:
+class OpenAIChatModelAdapter(LangChainChatModelAdapter):
     """
     ChatModelPort on any OpenAI-compatible server.
 
@@ -42,10 +41,4 @@ class OpenAIChatModelAdapter:
         self._logger.info(f"OpenAI chat model: model={model} - url={base_url}")
         params: dict[str, Any] = translate_parameters(parameters)
         self._logger.info(f"OpenAI parameters: {params or '(none)'}")
-        self._model = ChatOpenAI(model=model, base_url=base_url, **params)
-
-    def invoke(self, messages: list[BaseMessage]) -> AIMessage:
-        return self._model.invoke(input=messages)
-
-    def stream(self, messages: list[BaseMessage]) -> Iterator[AIMessageChunk]:
-        return self._model.stream(input=messages)
+        super().__init__(ChatOpenAI(model=model, base_url=base_url, **params))

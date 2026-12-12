@@ -6,7 +6,7 @@
 
 from collections.abc import Iterator
 
-from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
+from chatterpy.model_gateway.ports.chat_model import ChatMessage, ChatRole
 
 
 class FakeRetrieval:
@@ -30,20 +30,21 @@ class FakeRetrieval:
 
 
 class FakeChatModel:
-    """ChatModelPort that streams a fixed answer in fragments."""
+    """ChatModelPort that streams a fixed answer in fragments and records the prompts it receives."""
 
-    def __init__(self, fragments: list[str]) -> None:
+    def __init__(self, fragments: list[str], summary: str = "the summary") -> None:
         self.fragments = fragments
-        self.received: list[list[BaseMessage]] = []
+        self.summary = summary
+        self.streamed: list[list[ChatMessage]] = []
+        self.invoked: list[list[ChatMessage]] = []
 
-    def stream(self, messages: list[BaseMessage]) -> Iterator[AIMessageChunk]:
-        self.received.append(messages)
-        for fragment in self.fragments:
-            yield AIMessageChunk(content=fragment)
+    def stream(self, messages: list[ChatMessage]) -> Iterator[str]:
+        self.streamed.append(messages)
+        yield from self.fragments
 
-    def invoke(self, messages: list[BaseMessage]) -> AIMessage:
-        self.received.append(messages)
-        return AIMessage(content="".join(self.fragments))
+    def invoke(self, messages: list[ChatMessage]) -> ChatMessage:
+        self.invoked.append(messages)
+        return ChatMessage(role=ChatRole.ASSISTANT, content=self.summary)
 
 
 class InMemoryVectorStore:

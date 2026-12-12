@@ -3,14 +3,12 @@
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
 import uuid
-from collections.abc import Callable
 
-from langchain_core.messages.base import BaseMessage
-
+from chatterpy.conversation.domain.memory_policy import MemoryPolicy
+from chatterpy.conversation.domain.message import Message
 from chatterpy.conversation.domain.session import Session
 from chatterpy.conversation.ports.retrieval import RetrievalPort
 from chatterpy.core import LoggerManager
-from chatterpy.memory import BaseChatMemoryStrategy
 
 
 class SessionService:
@@ -24,7 +22,7 @@ class SessionService:
     def __init__(
         self,
         system_message: str,
-        memory_strategy: Callable[[], BaseChatMemoryStrategy],
+        memory_policy: MemoryPolicy,
         retrieval: RetrievalPort,
     ) -> None:
         """
@@ -32,12 +30,12 @@ class SessionService:
 
         Args:
             system_message: The system prompt that defines the AI's behavior for all sessions
-            memory_strategy: Returns the memory strategy for a new session's conversation
+            memory_policy: Which part of each session's history the model receives
             retrieval: The Knowledge context, to create each session's knowledge space
         """
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
         self._system_message: str = system_message
-        self._memory_strategy: Callable[[], BaseChatMemoryStrategy] = memory_strategy
+        self._memory_policy: MemoryPolicy = memory_policy
         self._retrieval: RetrievalPort = retrieval
         self._sessions: dict[str, Session] = {}
         self._current_session_id: str | None = None
@@ -61,7 +59,7 @@ class SessionService:
 
         session = Session(
             system_message=self._system_message,
-            memory_strategy=self._memory_strategy(),
+            memory_policy=self._memory_policy,
             session_id=session_id,
             session_name=session_name,
             knowledge_space_id=session_id,
@@ -162,7 +160,7 @@ class SessionService:
         if current_session is not None:
             current_session.conversation.clear_history()
 
-    def get_messages(self) -> list[BaseMessage]:
+    def get_messages(self) -> list[Message]:
         """The messages of the current session's conversation."""
         current_session = self.get_current_session()
         return current_session.conversation.get_full_history() if current_session else []

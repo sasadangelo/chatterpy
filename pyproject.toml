@@ -77,7 +77,6 @@ source_modules = [
   "chatterpy.conversation",
   "chatterpy.core",
   "chatterpy.knowledge",
-  "chatterpy.memory",
   "chatterpy.model_gateway",
 ]
 forbidden_modules = ["chatterpy.interfaces"]
@@ -89,7 +88,6 @@ source_modules = [
   "chatterpy.conversation",
   "chatterpy.core",
   "chatterpy.knowledge",
-  "chatterpy.memory",
   "chatterpy.model_gateway",
 ]
 forbidden_modules = ["chatterpy.bootstrap"]
@@ -135,14 +133,14 @@ forbidden_modules = [
 [[tool.importlinter.contracts]]
 name = "Other packages use the Model Gateway only through its ports"
 type = "forbidden"
-source_modules = ["chatterpy.conversation", "chatterpy.knowledge", "chatterpy.memory"]
+source_modules = ["chatterpy.conversation", "chatterpy.knowledge"]
 forbidden_modules = ["chatterpy.model_gateway.adapters"]
 
 [[tool.importlinter.contracts]]
 name = "The Model Gateway depends on no other context"
 type = "forbidden"
 source_modules = ["chatterpy.model_gateway"]
-forbidden_modules = ["chatterpy.conversation", "chatterpy.knowledge", "chatterpy.memory"]
+forbidden_modules = ["chatterpy.conversation", "chatterpy.knowledge"]
 
 [[tool.importlinter.contracts]]
 name = "Model Gateway layers: adapters -> ports"
@@ -157,10 +155,22 @@ source_modules = ["chatterpy.model_gateway.ports"]
 forbidden_modules = ["langchain_community", "langchain_ibm", "langchain_ollama", "langchain_openai"]
 
 [[tool.importlinter.contracts]]
-name = "Embedding model port is free of LangChain"
+name = "Model Gateway ports are free of LangChain"
 type = "forbidden"
-source_modules = ["chatterpy.model_gateway.ports.embedding_model"]
+source_modules = ["chatterpy.model_gateway.ports"]
 forbidden_modules = ["langchain_core"]
+
+[[tool.importlinter.contracts]]
+name = "Conversation domain does not know the Model Gateway: prompts are translated in the application layer"
+type = "forbidden"
+source_modules = ["chatterpy.conversation.domain"]
+forbidden_modules = ["chatterpy.model_gateway"]
+
+[[tool.importlinter.contracts]]
+name = "Conversation uses no LangChain: it has its own Message type"
+type = "forbidden"
+source_modules = ["chatterpy.conversation"]
+forbidden_modules = ["langchain", "langchain_core", "langchain_community", "langchain_ollama", "langchain_openai", "langchain_ibm"]
 
 [[tool.importlinter.contracts]]
 name = "core depends on no other Chatterpy package"
@@ -170,7 +180,6 @@ forbidden_modules = [
   "chatterpy.conversation",
   "chatterpy.interfaces",
   "chatterpy.knowledge",
-  "chatterpy.memory",
   "chatterpy.model_gateway",
 ]
 

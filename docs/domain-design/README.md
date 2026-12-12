@@ -47,7 +47,6 @@ classDiagram
             history : Message list
             add(message)
             clear()
-            messagesForModel(context) Message list
         }
         class Message {
             <<Value object>>
@@ -76,6 +75,7 @@ classDiagram
         <<Value object>>
         kind : buffer / window / summary
         windowSize : exchanges
+        select(history) to summarise, to keep
     }
     class Source {
         <<Value object>>
@@ -189,3 +189,4 @@ What today's code still does differently, and the [migration step](../architectu
 | 0.1     | 2026-12-05 | Initial design, derived from Chatterpy 0.2.0 code                                                                                                                                                                                                                                |
 | 0.2     | 2026-12-05 | Aligned with the target architecture: Workspace aggregate removed, Session becomes the root and is owned by a User; Identity context and User aggregate added; Message becomes a domain type; retrieved context no longer stored; deleting a session deletes its knowledge space |
 | 0.3     | 2026-12-07 | Value objects kept only where they group values or have variants (5 instead of 11); session name, IDs, chunks, system message become plain attributes                                                                                                                            |
+| 0.4     | 2026-12-12 | MemoryPolicy chooses the messages to keep and to summarise (`select`); the Summarising service writes the summary; Conversation no longer builds the prompt                                                                                                                      |

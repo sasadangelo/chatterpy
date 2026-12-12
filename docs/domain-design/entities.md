@@ -75,7 +75,13 @@ value objects: see [design decision 12](README.md#design-decisions).
 - **Description:** which part of the history the model receives.
 - **Attributes:** kind — buffer, window or summary; windowSize — number of exchanges for window (default 10).
 - **Equality:** same kind and window size.
-- **Code:** `memory/memory.py` → `BufferMemoryStrategy`, `WindowMemoryStrategy`, `SummaryMemoryStrategy`.
+- **Behaviour:** `select(history)` splits a history into the messages to summarise and those to send as they are:
+  buffer keeps everything; window keeps the last windowSize exchanges, starting on a question; summary keeps
+  everything up to four messages, then summarises all but the last two. The summary itself is written by the
+  Summarising service, which needs the chat model.
+- **Code:** `conversation/domain/memory_policy.py` → `MemoryPolicy`; the summary in
+  `conversation/application/summarising_service.py` → `SummarisingService` (0.2.0: `memory/memory.py` →
+  `BufferMemoryStrategy`, `WindowMemoryStrategy`, `SummaryMemoryStrategy`).
 
 ### Source
 

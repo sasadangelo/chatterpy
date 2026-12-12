@@ -12,7 +12,7 @@ chatterpy/
 ├── src/chatterpy/
 │   ├── conversation/                  # bounded context: sessions, messages, answers
 │   │   ├── domain/                    # Session, Message, SessionSettings, MemoryPolicy
-│   │   ├── application/               # SessionService, AnsweringService
+│   │   ├── application/               # SessionService, AnsweringService, SummarisingService
 │   │   ├── ports/                     # SessionRepositoryPort, RetrievalPort
 │   │   └── adapters/                  # SQLite and in-memory session repository adapters
 │   ├── knowledge/                     # bounded context: knowledge spaces, sources, retrieval
@@ -21,7 +21,7 @@ chatterpy/
 │   │   ├── ports/                     # VectorStorePort, SourceLoaderPort, TextSplitterPort, repository ports
 │   │   └── adapters/                  # QdrantVectorStoreAdapter, Pdf/WikipediaSourceLoaderAdapter, SQLite
 │   ├── model_gateway/                 # bounded context: chat and embedding models
-│   │   ├── ports/                     # ChatModelPort, ChatModelFactoryPort, EmbeddingModelPort
+│   │   ├── ports/                     # ChatModelPort and ChatMessage, ChatModelFactoryPort, EmbeddingModelPort
 │   │   └── adapters/                  # Ollama/OpenAI/WatsonxChatModelAdapter, OllamaEmbeddingModelAdapter
 │   ├── identity/                      # bounded context: users and authentication (roadmap step 4)
 │   │   ├── domain/                    # User, Credentials

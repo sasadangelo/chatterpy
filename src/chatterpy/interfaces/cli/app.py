@@ -147,10 +147,9 @@ def main() -> None:
             print("assistant> ", end="", flush=True)
 
             response_parts: list[str] = []
-            for chunk in services.answering.get_answer(question=user_message):
-                chunk_text: str = chunk.text
-                print(chunk_text, end="", flush=True)
-                response_parts.append(chunk_text)
+            for fragment in services.answering.get_answer(question=user_message):
+                print(fragment, end="", flush=True)
+                response_parts.append(fragment)
 
             response: str = "".join(response_parts)
             print("")

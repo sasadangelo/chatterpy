@@ -6,8 +6,8 @@ import re
 import uuid
 
 from chatterpy.conversation.domain.conversation import Conversation
+from chatterpy.conversation.domain.memory_policy import MemoryPolicy
 from chatterpy.core import LoggerManager
-from chatterpy.memory import BaseChatMemoryStrategy
 
 
 class Session:
@@ -24,7 +24,7 @@ class Session:
     def __init__(
         self,
         system_message: str,
-        memory_strategy: BaseChatMemoryStrategy,
+        memory_policy: MemoryPolicy,
         session_id: str | None = None,
         session_name: str | None = None,
         knowledge_space_id: str | None = None,
@@ -34,7 +34,7 @@ class Session:
 
         Args:
             system_message: The system prompt that defines the AI's behavior
-            memory_strategy: Decides which part of the history is sent to the model
+            memory_policy: Decides which part of the history is sent to the model
             session_id: Optional session ID. If not provided, a new UUID will be generated
             session_name: Optional session name. If not provided, a default name is used
             knowledge_space_id: Optional knowledge space ID for RAG functionality
@@ -43,7 +43,7 @@ class Session:
         self._session_id: str = session_id if session_id else str(uuid.uuid4())
         self._session_name: str = session_name if session_name else self.DEFAULT_NAME
         self._knowledge_space_id: str | None = knowledge_space_id
-        self._conversation: Conversation = Conversation(system_message=system_message, memory_strategy=memory_strategy)
+        self._conversation: Conversation = Conversation(system_message=system_message, memory_policy=memory_policy)
 
         self._logger.info(
             f"Session created with ID: {self._session_id}, name: {self._session_name}, "

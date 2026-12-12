@@ -4,17 +4,14 @@
 # -----------------------------------------------------------------------------
 """SessionService: sessions of one interface and the current one (Chatterpy 0.2.0 behaviour)."""
 
-from langchain_core.messages import HumanMessage
-
 from chatterpy.conversation.application.session_service import SessionService
-from chatterpy.memory.memory import BufferMemoryStrategy
+from chatterpy.conversation.domain.memory_policy import MemoryPolicy
+from chatterpy.conversation.domain.message import Message, Role
 from tests.unit.fakes import FakeRetrieval
 
 
 def make_service(retrieval: FakeRetrieval | None = None) -> SessionService:
-    return SessionService(
-        system_message="sys", memory_strategy=BufferMemoryStrategy, retrieval=retrieval or FakeRetrieval()
-    )
+    return SessionService(system_message="sys", memory_policy=MemoryPolicy(), retrieval=retrieval or FakeRetrieval())
 
 
 def test_starts_with_one_current_session_and_its_knowledge_space() -> None:
@@ -67,9 +64,9 @@ def test_clear_empties_only_the_current_conversation() -> None:
     service = make_service()
     first = service.get_current_session()
     assert first is not None
-    first.conversation.add_message(HumanMessage(content="hello"))
+    first.conversation.add_message(Message(role=Role.USER, content="hello"))
     service.create_session()
-    service.get_current_session().conversation.add_message(HumanMessage(content="hi"))  # type: ignore[union-attr]
+    service.get_current_session().conversation.add_message(Message(role=Role.USER, content="hi"))  # type: ignore[union-attr]
 
     service.clear_conversation()
 

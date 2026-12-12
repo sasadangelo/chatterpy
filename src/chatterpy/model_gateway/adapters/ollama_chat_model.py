@@ -2,13 +2,12 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
-from collections.abc import Iterator
 from typing import Any
 
-from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
 from langchain_ollama import ChatOllama
 
 from chatterpy.core import LoggerManager
+from chatterpy.model_gateway.adapters.langchain_chat_model import LangChainChatModelAdapter
 
 # Parameter names in config.yaml that Ollama calls differently
 OLLAMA_PARAM_MAP: dict[str, str] = {
@@ -26,7 +25,7 @@ def translate_parameters(parameters: dict[str, Any], mapping: dict[str, str]) ->
     return {mapping.get(key, key): value for key, value in parameters.items() if value is not None}
 
 
-class OllamaChatModelAdapter:
+class OllamaChatModelAdapter(LangChainChatModelAdapter):
     """ChatModelPort on an Ollama server."""
 
     def __init__(self, model: str, base_url: str, parameters: dict[str, Any]) -> None:
@@ -40,10 +39,4 @@ class OllamaChatModelAdapter:
         self._logger.info(f"Ollama chat model: model={model} - url={base_url}")
         params: dict[str, Any] = translate_parameters(parameters=parameters, mapping=OLLAMA_PARAM_MAP)
         self._logger.info(f"Ollama parameters: {params or '(none)'}")
-        self._model = ChatOllama(model=model, base_url=base_url, **params)
-
-    def invoke(self, messages: list[BaseMessage]) -> AIMessage:
-        return self._model.invoke(input=messages)
-
-    def stream(self, messages: list[BaseMessage]) -> Iterator[AIMessageChunk]:
-        return self._model.stream(input=messages)
+        super().__init__(ChatOllama(model=model, base_url=base_url, **params))

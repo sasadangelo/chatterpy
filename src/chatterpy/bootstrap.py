@@ -17,7 +17,9 @@ from dotenv import load_dotenv
 
 from chatterpy.conversation.application.answering_service import AnsweringService
 from chatterpy.conversation.application.session_service import SessionService
-from chatterpy.core import AppSettings, LogConfig, LoggerManager, load_settings, setup_logging
+from chatterpy.conversation.application.summarising_service import SummarisingService
+from chatterpy.conversation.domain.memory_policy import MemoryKind, MemoryPolicy
+from chatterpy.core import AppSettings, LogConfig, LoggerManager, MemoryConfig, load_settings, setup_logging
 from chatterpy.knowledge.adapters.pdf_source_loader import PdfSourceLoaderAdapter
 from chatterpy.knowledge.adapters.qdrant_vector_store import QdrantVectorStoreAdapter
 from chatterpy.knowledge.adapters.token_text_splitter import TokenTextSplitterAdapter
@@ -25,7 +27,6 @@ from chatterpy.knowledge.adapters.wikipedia_source_loader import WikipediaSource
 from chatterpy.knowledge.application.ingestion_service import IngestionService
 from chatterpy.knowledge.application.retrieval_service import RetrievalService
 from chatterpy.knowledge.domain.source import SourceKind
-from chatterpy.memory import BaseChatMemoryStrategy, MemoryFactory
 from chatterpy.model_gateway.adapters.factory import create_chat_model, create_embedding_model
 from chatterpy.model_gateway.ports.chat_model import ChatModelPort
 from chatterpy.model_gateway.ports.embedding_model import EmbeddingModelPort
@@ -86,6 +87,14 @@ def build_embedding_model(settings: AppSettings) -> EmbeddingModelPort:
     )
 
 
+def memory_policy(config: MemoryConfig) -> MemoryPolicy:
+    """The memory policy of the settings; a window without a size keeps 10 exchanges."""
+    kind = MemoryKind(config.chat_history.value)
+    if kind is MemoryKind.WINDOW and config.chat_history_window is not None:
+        return MemoryPolicy(kind=kind, window_size=config.chat_history_window)
+    return MemoryPolicy(kind=kind)
+
+
 def build_knowledge_services(settings: AppSettings) -> KnowledgeServices:
     """Retrieval and ingestion, sharing one vector store. Used by DataWaeve and by the chat."""
     vector_store = QdrantVectorStoreAdapter(
@@ -117,14 +126,20 @@ def build_chat_services(settings: AppSettings) -> ChatServices:
     chat_model: ChatModelPort = create_chat_model(config=settings.protocol)
     logger.info(f"System Message: {settings.system_message}")
 
-    def memory_strategy() -> BaseChatMemoryStrategy:
-        return MemoryFactory.get_memory(config=settings.memory, chat_model=chat_model)
+    policy: MemoryPolicy = memory_policy(settings.memory)
+    window = f", window {policy.window_size} exchanges" if policy.kind is MemoryKind.WINDOW else ""
+    logger.info(f"Memory policy: {policy.kind.value}{window}")
 
     knowledge = build_knowledge_services(settings)
     sessions = SessionService(
         system_message=settings.system_message,
-        memory_strategy=memory_strategy,
+        memory_policy=policy,
         retrieval=knowledge.retrieval,
     )
-    answering = AnsweringService(chat_model=chat_model, sessions=sessions, retrieval=knowledge.retrieval)
+    answering = AnsweringService(
+        chat_model=chat_model,
+        sessions=sessions,
+        retrieval=knowledge.retrieval,
+        summarising=SummarisingService(chat_model=chat_model),
+    )
     return ChatServices(sessions=sessions, answering=answering, knowledge=knowledge)

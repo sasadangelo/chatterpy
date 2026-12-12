@@ -1,6 +1,6 @@
 # Migration Plan — Chatterpy to the Target Architecture
 
-_Last updated: 2026-12-11_
+_Last updated: 2026-12-12_
 
 ## Overview
 
@@ -139,14 +139,21 @@ Ports end in `Port`, adapters in `Adapter`, named after the technology they use 
 
 ### 0.6 — Domain messages
 
-- Define `conversation/domain/message.py` with roles user, assistant, context and summary; convert to LangChain
-  messages in the Model Gateway adapters.
-- Keep retrieved context out of the stored history: pass it to the model for the current question only (fixes
-  [known limitation 1](requirements/README.md#known-limitations)).
-- `memory/` moves into Conversation: buffer and window become `conversation/domain/memory_policy.py`, working on domain
-  messages; the summary strategy goes to `conversation/application` and summarises through `ChatModelPort`. It moves
-  only now because it works on LangChain messages until `Message` exists, and the summary needs the Model Gateway of
-  0.5.
+- Define `conversation/domain/message.py` with roles user, assistant, context and summary. The Model Gateway gets a
+  message type of its own, `ChatMessage` (roles system, user, assistant), in `model_gateway/ports/chat_model.py`: it
+  is Conversation's supplier, so it cannot use Conversation's types. `conversation/application/prompt.py` translates
+  `Message` to `ChatMessage` (context and summary become system messages); `LangChainChatModelAdapter`, the base of the
+  three provider adapters, translates `ChatMessage` to and from LangChain. `ChatModelPort.stream` yields text
+  fragments.
+- Keep retrieved context out of the stored history: pass it to the model for the current question only, just before
+  the question (fixes [known limitation 1](requirements/README.md#known-limitations)). `Conversation` refuses to store
+  context and summary messages.
+- `memory/` moves into Conversation: `conversation/domain/memory_policy.py` → `MemoryPolicy` (kind buffer, window or
+  summary; window size) chooses the messages to keep and those to summarise; `SummarisingService` in
+  `conversation/application` writes the summary through `ChatModelPort`. It moves only now because it works on
+  LangChain messages until `Message` exists, and the summary needs the Model Gateway of 0.5.
+- import-linter: Conversation imports no LangChain; its domain does not import the Model Gateway; the Model Gateway's
+  ports import no LangChain.
 
 **Done when:** `memory/` no longer exists; `conversation/domain` and `conversation/application` import no LangChain
 module; the requirements' known
@@ -305,3 +312,4 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | 0.7     | 2026-12-11 | Step 0.5 done: Model Gateway ports and adapters, `rag.embedding_api_url`                                                                                     |
 | 0.8     | 2026-12-11 | Embeddings through `langchain_ollama` with a dedicated embedding model (`embeddinggemma-2:570m`, 768 dimensions): Ollama no longer embeds with chat models   |
 | 0.9     | 2026-12-11 | Step 2 adds a relevance threshold for retrieval (P11, known limitation 12); step 6 closes it with agentic RAG                                                |
+| 1.0     | 2026-12-12 | Step 0.6 done: `Message` and `MemoryPolicy` in Conversation, `ChatMessage` in the Model Gateway, `SummarisingService`; `memory/` removed                     |

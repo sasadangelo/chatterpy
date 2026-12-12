@@ -2,17 +2,21 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
-"""Model Gateway: the adapter of the configured provider, its parameters, and the embeddings URL."""
+"""Model Gateway: the adapter of the configured provider, its parameters, messages and the embeddings URL."""
 
 import pytest
+from langchain_core.language_models import FakeListChatModel
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from chatterpy import bootstrap
 from chatterpy.core import AppSettings, LogConfig, MemoryConfig, ModelConfig, ProtocolConfig, ProtocolName, RagConfig
 from chatterpy.model_gateway.adapters import ollama_chat_model, openai_chat_model
 from chatterpy.model_gateway.adapters.factory import create_chat_model, create_embedding_model
+from chatterpy.model_gateway.adapters.langchain_chat_model import LangChainChatModelAdapter, to_langchain
 from chatterpy.model_gateway.adapters.ollama_chat_model import OllamaChatModelAdapter
 from chatterpy.model_gateway.adapters.ollama_embedding_model import OllamaEmbeddingModelAdapter
 from chatterpy.model_gateway.adapters.openai_chat_model import OpenAIChatModelAdapter
+from chatterpy.model_gateway.ports.chat_model import ChatMessage, ChatRole
 
 CHAT_URL = "https://api.openai.com/v1"
 EMBEDDING_URL = "http://embeddings.local:11434"
@@ -70,3 +74,25 @@ def test_embeddings_use_their_own_url_not_the_chat_providers() -> None:
 
 def test_embedding_url_defaults_to_local_ollama() -> None:
     assert RagConfig().embedding_api_url == "http://localhost:11434"
+
+
+def test_messages_are_converted_to_langchain() -> None:
+    messages = [
+        ChatMessage(ChatRole.SYSTEM, "sys"),
+        ChatMessage(ChatRole.USER, "question"),
+        ChatMessage(ChatRole.ASSISTANT, "answer"),
+    ]
+
+    assert to_langchain(messages) == [
+        SystemMessage(content="sys"),
+        HumanMessage(content="question"),
+        AIMessage(content="answer"),
+    ]
+
+
+def test_answers_come_back_as_chat_messages_and_text_fragments() -> None:
+    adapter = LangChainChatModelAdapter(FakeListChatModel(responses=["Hello", "Hi"]))
+    question = [ChatMessage(ChatRole.USER, "hi")]
+
+    assert adapter.invoke(question) == ChatMessage(ChatRole.ASSISTANT, "Hello")
+    assert "".join(adapter.stream(question)) == "Hi"
