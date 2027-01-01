@@ -1,6 +1,6 @@
 # Migration Plan — Chatterpy to the Target Architecture
 
-_Last updated: 2026-12-12_
+_Last updated: 2027-01-01_
 
 ## Overview
 
@@ -223,7 +223,10 @@ limitation 1 is closed.
   chunk, as today). When no chunk is left, the question gets no context. The score depends on the embedding model and
   the distance function, so the default is chosen for the default model and documented next to it. This is the first
   half of known limitation 12; the second, follow-up questions searched without the history, is left to step 6, where
-  the agent chooses the query.
+  the agent chooses the query. **Done:** `search` returns `ScoredChunk`s (`knowledge/domain/scored_chunk.py`), and each
+  retrieval logs how many chunks it kept and the best score. `config.yaml` sets 0.68, measured with
+  `embeddinggemma-2:570m` and cosine ([how it was chosen](Configure.md#minimum-relevance-score)); a file without the
+  setting keeps every chunk.
 - Token budget for the prompt (P12, known limitation 13): `ChatModelPort` gains `count_tokens(messages)`, since each
   provider has its own tokenizer, and the session's model settings carry its context size. The budget is the context
   size minus the room for the answer (max tokens), the system message and the retrieved context. After the memory
@@ -351,3 +354,4 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | 1.2     | 2026-12-12 | Step 0.7 done: Session aggregate, `SessionRepositoryPort`, selection in the interfaces, knowledge space deleted with its session. Step 0 complete: release 0.4.0 |
 | 1.3     | 2026-12-12 | Step 1 done: SQLite persistence through SQLAlchemy and Alembic, `Source` entity, duplicates refused, sources listed                                              |
 | 1.4     | 2027-01-01 | Step 1 released as 0.5.0 (lesson 13); the tokenizer is loaded at the first import and cached in `~/.chatterpy/tiktoken`                                          |
+| 1.5     | 2027-01-01 | Step 2: relevance threshold for retrieval done (`rag.min_relevance_score`, first half of known limitation 12)                                                    |

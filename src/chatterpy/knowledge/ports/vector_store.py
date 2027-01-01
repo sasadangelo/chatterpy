@@ -4,6 +4,8 @@
 # -----------------------------------------------------------------------------
 from typing import Protocol
 
+from chatterpy.knowledge.domain.scored_chunk import ScoredChunk
+
 
 class VectorStorePort(Protocol):
     """
@@ -16,8 +18,8 @@ class VectorStorePort(Protocol):
         """Embed and store chunks in a collection, each recording the ID of the source it comes from."""
         ...
 
-    def search(self, collection: str, query: str, k: int) -> list[str]:
-        """The k chunks of a collection closest in meaning to the query, most similar first."""
+    def search(self, collection: str, query: str, k: int) -> list[ScoredChunk]:
+        """The k chunks of a collection closest in meaning to the query, each with its score, most similar first."""
         ...
 
     def delete_collection(self, collection: str) -> None:

@@ -95,6 +95,8 @@ These parameters configure the Retrieval-Augmented Generation (RAG) component, w
 rag:
   enabled: true
   top_k_chunks: 10
+  # Chunks with a lower similarity score are not given to the model; remove the line to keep every chunk
+  min_relevance_score: 0.68
   document_chunk_size: 100
   document_chunk_overlap: 0
   qdrant_path: ~/.qdrant
@@ -109,6 +111,43 @@ rag:
   # embedding_distance_function allowed values: Cosine, Euclid, Dot
   embedding_distance_function: Cosine```
 ````
+
+### Minimum relevance score
+
+For each question, retrieval finds the `top_k_chunks` chunks closest to it, then keeps only those whose similarity score
+is at or above `min_relevance_score`. When none is left, as for a greeting, the model answers without any excerpt. If
+the setting is missing (as in a `config.yaml` written for an earlier version), every chunk found is kept.
+
+The score is the cosine similarity between the question and the chunk (1 means the same direction), and its usual values
+depend on the embedding model. **0.68 is for the default model, `embeddinggemma-2:570m`, with `Cosine`.** This model gives
+fairly high scores even to texts that have nothing in common, so a value that looks reasonable, such as 0.5, would filter
+nothing. It was chosen by measuring the best score of 25 questions about three documents (the PDF in `pdfs/` and two
+Wikipedia pages, one in Italian) and of 22 greetings and unrelated questions asked of each document, in English and
+Italian, with chunks of 100 tokens:
+
+| `min_relevance_score` | Questions about the documents that get excerpts | Unrelated questions that get excerpts |
+| --------------------- | ----------------------------------------------- | ------------------------------------- |
+| not set, or 0.55      | 25 of 25                                        | 66 of 66                              |
+| 0.60                  | 25 of 25                                        | 49 of 66                              |
+| 0.65                  | 23 of 25                                        | 17 of 66                              |
+| **0.68**              | **23 of 25**                                    | **7 of 66**                           |
+| 0.70                  | 23 of 25                                        | 5 of 66                               |
+| 0.72                  | 20 of 25                                        | 3 of 66                               |
+
+0.68 is a little below the point where questions about the documents start to lose their excerpts (0.70), because
+missing excerpts do more harm than a few useless ones. The two groups overlap, so no value is perfect:
+
+- a few very short messages still get excerpts in some documents ("ciao" and "ok" reach 0.74 in the Italian page);
+- a request that does not name anything in the document, such as "Summarise the document" (0.61), gets none. Name the
+  subject instead ("Who was Xenobi Amilen?"), or lower the value.
+
+To choose a value for another embedding model or for your documents, ask a few greetings and a few real questions and
+read the scores in the chat log (`logs/chat.log`, level INFO), then pick a value between the two groups:
+
+```
+Retrieval for <session ID>: kept 0 of 5 chunks (best score: 0.592, minimum: 0.68)
+Retrieval for <session ID>: kept 4 of 5 chunks (best score: 0.806, minimum: 0.68)
+```
 
 ## Database
 

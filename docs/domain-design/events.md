@@ -16,7 +16,7 @@ reactions between aggregates, such as deleting a knowledge space when its sessio
 | `KnowledgeSpaceDeleted` | A reaction to `SessionDeleted`                                                | knowledgeSpaceId                             | Knowledge deletes its sources and its vector store collection |
 | `ConversationCleared`   | ClearConversation                                                             | sessionId                                    | Log                                                           |
 | `QuestionAsked`         | AskQuestion                                                                   | sessionId, question                          | Log; the Answering service                                    |
-| `ContextRetrieved`      | AskQuestion, when RAG is enabled and chunks are found                         | sessionId, chunks                            | The prompt for this question only                             |
+| `ContextRetrieved`      | AskQuestion, when RAG is enabled and relevant chunks are found                | sessionId, chunks                            | The prompt for this question only                             |
 | `AnswerCompleted`       | The chat model has finished streaming                                         | sessionId, answer                            | Conversation history; log                                     |
 | `HistorySummarised`     | A question with the summary policy and more than four messages                | sessionId, summary                           | The prompt for this question only                             |
 | `SourceAdded`           | IngestSource, when the document is not a duplicate                            | knowledgeSpaceId, sourceId, kind, name       | Log; document lists show it as being ingested                 |
@@ -46,7 +46,8 @@ sequenceDiagram
         S->>K: Retrieve(question, top k)
         K->>G: embed question
         G-->>K: embedding
-        K-->>S: closest chunks
+        K->>K: leave out chunks below the minimum relevance score
+        K-->>S: relevant chunks, if any
     end
     S->>S: name Session if still default
     S->>C: add user message

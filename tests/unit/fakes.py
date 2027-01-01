@@ -7,6 +7,7 @@
 from collections.abc import Iterator
 
 from chatterpy.knowledge.domain.knowledge_space import Embedding, KnowledgeSpace
+from chatterpy.knowledge.domain.scored_chunk import ScoredChunk
 from chatterpy.knowledge.domain.source import Source, SourceStatus
 from chatterpy.knowledge.ports.source_repository import DuplicateSourceError, UnknownKnowledgeSpaceError
 from chatterpy.model_gateway.ports.chat_model import ChatMessage, ChatRole
@@ -57,14 +58,19 @@ class FakeChatModel:
 
 
 class InMemoryVectorStore:
-    """VectorStorePort kept in memory: search returns a collection's chunks in insertion order."""
+    """
+    VectorStorePort kept in memory: search returns a collection's chunks in insertion order.
 
-    def __init__(self, fail_with: Exception | None = None) -> None:
+    The score of each chunk is looked up by its text in `scores`; a chunk that is not there scores 1.0.
+    """
+
+    def __init__(self, fail_with: Exception | None = None, scores: dict[str, float] | None = None) -> None:
         self.collections: dict[str, list[str]] = {}
         self.source_ids: dict[str, list[str]] = {}
         self.searches: list[tuple[str, str, int]] = []
         self.closed = False
         self.fail_with = fail_with
+        self.scores: dict[str, float] = scores or {}
 
     def add_chunks(self, collection: str, chunks: list[str], source_id: str) -> None:
         if self.fail_with is not None:
@@ -72,9 +78,9 @@ class InMemoryVectorStore:
         self.collections.setdefault(collection, []).extend(chunks)
         self.source_ids.setdefault(collection, []).extend([source_id] * len(chunks))
 
-    def search(self, collection: str, query: str, k: int) -> list[str]:
+    def search(self, collection: str, query: str, k: int) -> list[ScoredChunk]:
         self.searches.append((collection, query, k))
-        return self.collections.get(collection, [])[:k]
+        return [ScoredChunk(chunk, self.scores.get(chunk, 1.0)) for chunk in self.collections.get(collection, [])[:k]]
 
     def delete_collection(self, collection: str) -> None:
         self.collections.pop(collection, None)

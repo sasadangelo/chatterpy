@@ -121,20 +121,27 @@ Package `knowledge/`: each session's documents, and the parts relevant to a ques
 - **Code:** `knowledge/domain/knowledge_space.py` → `Embedding`; the configured one comes from the `rag` section of
   `config.yaml`.
 
+### ScoredChunk (value object)
+
+- **Description:** a chunk found by a search, with how close it is to the question.
+- **Attributes:** text; score — the similarity to the question: the higher, the closer. Its range depends on the
+  embedding model and the distance function.
+- **Code:** `knowledge/domain/scored_chunk.py` → `ScoredChunk`, returned by `VectorStorePort.search`.
+
 ### RetrievalSettings (value object)
 
 - **Description:** how documents are split, embedded and retrieved.
-- **Attributes:** enabled; topKChunks; chunkSize; chunkOverlap; embeddingProvider; embeddingApiUrl; embeddingModel;
-  vectorSize; distanceFunction; storePath.
+- **Attributes:** enabled; topKChunks; minRelevanceScore (optional: without it, every chunk found is kept); chunkSize;
+  chunkOverlap; embeddingProvider; embeddingApiUrl; embeddingModel; vectorSize; distanceFunction; storePath.
 - **Code:** `rag` section of `config.yaml`, `core/config.py` → `RagConfig`; the composition root hands each value to
   the service or adapter that needs it.
 
 ### Services
 
-| Service   | What it does                                                                       | Code                                                              | Code (0.2.0)                                           |
-| --------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------ |
-| Retrieval | Returns the chunks of a knowledge space closest to a question, most similar first. | `knowledge/application/retrieval_service.py` → `RetrievalService` | `RAG.get_context` in `rag/rag.py`                      |
-| Ingestion | Turns a Source into chunks and stores them in a knowledge space.                   | `knowledge/application/ingestion_service.py` → `IngestionService` | `IngestionService` in `datawaeve/ingestion_service.py` |
+| Service   | What it does                                                                                                                        | Code                                                              | Code (0.2.0)                                           |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------ |
+| Retrieval | Returns the chunks of a knowledge space closest to a question, most similar first, without those below the minimum relevance score. | `knowledge/application/retrieval_service.py` → `RetrievalService` | `RAG.get_context` in `rag/rag.py`                      |
+| Ingestion | Turns a Source into chunks and stores them in a knowledge space.                                                                    | `knowledge/application/ingestion_service.py` → `IngestionService` | `IngestionService` in `datawaeve/ingestion_service.py` |
 
 ## Model Gateway Context
 
