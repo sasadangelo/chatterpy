@@ -2,10 +2,10 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
-import os
 from pathlib import Path
 
 from chatterpy.core import LoggerManager
+from chatterpy.interfaces.pdf_files import find_pdf_files, ingest_pdf_file
 from chatterpy.knowledge.application.ingestion_service import IngestionService
 from chatterpy.knowledge.domain.source import is_valid_wikipedia_url
 
@@ -31,10 +31,7 @@ class DataWeaveCLI:
             How many documents could not be added
         """
         outcomes: list[tuple[bool, str]] = [
-            self._ingestion_service.ingest_pdf(
-                knowledge_space_id, filename=pdf_file.name, content=pdf_file.read_bytes(), location=str(pdf_file)
-            )
-            for pdf_file in self.pdf_files
+            ingest_pdf_file(self._ingestion_service, knowledge_space_id, pdf_file) for pdf_file in self.pdf_files
         ] + [self._ingestion_service.ingest_wikipedia(knowledge_space_id, url) for url in self.wikipedia_urls]
         for success, message in outcomes:
             print(f"{'✓' if success else '✗'} {message}")
@@ -43,17 +40,10 @@ class DataWeaveCLI:
     def load_pdf_sources(self, pdf_paths: list[str]) -> None:
         """A PDF file, or every PDF file of a folder: each file is a document of its own."""
         for pdf_path in pdf_paths:
-            path = Path(os.path.expanduser(pdf_path))
-            if path.is_file() and path.suffix.lower() == ".pdf":
-                self.pdf_files.append(path)
-            elif path.is_dir():
-                pdf_files: list[Path] = sorted(f for f in path.iterdir() if f.is_file() and f.suffix.lower() == ".pdf")
-                if pdf_files:
-                    self.pdf_files.extend(pdf_files)
-                else:
-                    print(f"No PDF files found in directory: {pdf_path}")
-            else:
-                print(f"Invalid path or unsupported format: {pdf_path}")
+            try:
+                self.pdf_files.extend(find_pdf_files(pdf_path))
+            except ValueError as e:
+                print(e)
 
     def load_wikipedia_sources(self, wikipedia_urls: list[str]) -> None:
         for wikipedia_url in wikipedia_urls:
