@@ -1,0 +1,54 @@
+# The checks of pre-commit, on every push to main and every pull request. The software factory relies on them: a pull
+# request is ready for review only when this workflow is green.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install the project
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check src tests
+
+      - name: Format
+        run: uv run ruff format --check src tests
+
+      - name: Types
+        run: uv run mypy src tests
+
+      - name: Layer contracts
+        run: uv run lint-imports
+
+      - name: Tests
+        run: uv run pytest -q
+
+      # The other hooks (prettier, detect-secrets, bandit, ...) on the files the pull request changes
+      - name: Pre-commit on the changed files
+        if: github.event_name == 'pull_request'
+        run: uv run pre-commit run --show-diff-on-failure --from-ref "${{ github.event.pull_request.base.sha }}" --to-ref HEAD
