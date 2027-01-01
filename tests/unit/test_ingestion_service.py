@@ -6,8 +6,6 @@
 
 import hashlib
 
-import pytest
-
 from chatterpy.knowledge.application.ingestion_service import IngestionService
 from chatterpy.knowledge.application.retrieval_service import RetrievalService
 from chatterpy.knowledge.domain.knowledge_space import Embedding, KnowledgeSpace
@@ -127,11 +125,10 @@ def test_a_document_that_failed_can_be_added_again() -> None:
     assert statuses == [(SourceStatus.FAILED, "No content could be extracted"), (SourceStatus.READY, None)]
 
 
-def test_an_error_while_storing_marks_the_source_failed_and_is_raised() -> None:
+def test_an_error_while_storing_marks_the_source_failed_and_is_reported() -> None:
     ingestion = Ingestion(store=InMemoryVectorStore(fail_with=ConnectionError("Ollama is down")))
 
-    with pytest.raises(ConnectionError):
-        ingestion.service.ingest_wikipedia(KS_ID, ROME)
+    assert ingestion.service.ingest_wikipedia(KS_ID, ROME) == (False, "'Rome' could not be added: Ollama is down")
 
     [source] = ingestion.service.list_sources(KS_ID)
     assert (source.status, source.error) == (SourceStatus.FAILED, "Ollama is down")

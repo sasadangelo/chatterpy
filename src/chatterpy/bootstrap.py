@@ -42,6 +42,8 @@ from chatterpy.model_gateway.ports.embedding_model import EmbeddingModelPort
 # src/chatterpy/bootstrap.py -> the project root, where config.yaml and .env live
 PROJECT_ROOT: Path = Path(__file__).resolve().parents[2]
 CONFIG_ENV_VAR = "CHATTERPY_CONFIG"
+# The tokenizer that splits documents is downloaded once and kept here, not in the temporary folder that macOS empties
+TOKENIZER_CACHE_DIR: Path = Path.home() / ".chatterpy" / "tiktoken"
 
 
 def config_file() -> Path:
@@ -154,7 +156,9 @@ def build_knowledge_services(settings: AppSettings) -> KnowledgeServices:
     ingestion = IngestionService(
         loaders={SourceKind.PDF: PdfSourceLoaderAdapter(), SourceKind.WIKIPEDIA: WikipediaSourceLoaderAdapter()},
         text_splitter=TokenTextSplitterAdapter(
-            chunk_size=settings.rag.document_chunk_size, chunk_overlap=settings.rag.document_chunk_overlap
+            chunk_size=settings.rag.document_chunk_size,
+            chunk_overlap=settings.rag.document_chunk_overlap,
+            cache_dir=TOKENIZER_CACHE_DIR,
         ),
         knowledge_spaces=retrieval,
         sources=SqlAlchemySourceRepositoryAdapter(db),

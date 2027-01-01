@@ -114,9 +114,11 @@ class IngestionService:
             if chunks:
                 self._knowledge_spaces.store_chunks(knowledge_space, chunks, source.id)
         except Exception as e:
-            source.mark_failed(str(e) or e.__class__.__name__)
+            reason: str = str(e) or e.__class__.__name__
+            self._logger.exception(f"Ingestion of '{location}' failed")
+            source.mark_failed(reason)
             self._sources.save(source)
-            raise
+            return False, f"'{name}' could not be added: {reason}"
 
         if not chunks:
             source.mark_failed("No content could be extracted")
