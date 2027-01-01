@@ -68,6 +68,10 @@ ignore = ["UP042"]
 [tool.ruff.lint.isort]
 known-first-party = ["chatterpy"]
 
+[tool.bandit.assert_used]
+# pytest tests are written with assert; everywhere else bandit still reports it
+skips = ["*/test_*.py"]
+
 [tool.importlinter]
 include_external_packages = true
 root_package = "chatterpy"
