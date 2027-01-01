@@ -59,7 +59,8 @@ candidate for a fix or a roadmap item.
    _Half fixed in migration step 1: the CLI (`/sources`) and the GUI list a session's documents with their status;
    removing one comes with the RAG API (step 3)._
 7. **Default session name is in Italian.** New sessions are called "Nuova chat" while the rest of the interface is in
-   English (JS-005).
+   English (JS-005). _Decided: names follow the language of the conversation. The name from the first message already
+   does; the default, before any message, becomes "New chat", in the language of the interface (lesson 14, #3)._
 8. **The GUI deletes without confirmation.** The CLI asks for confirmation before deleting a session; the GUI does
    not (JS-008).
 9. **Provider errors stop the CLI.** If the model provider is unreachable or fails during an answer, the CLI exits
@@ -87,8 +88,7 @@ candidate for a fix or a roadmap item.
 
 ## Open Questions
 
-- Should the session name follow the conversation language, or always be in English?
-- Should the CLI also offer document ingestion, like the GUI does?
+_None at the moment._
 
 ## Change Log
 
@@ -104,3 +104,4 @@ candidate for a fix or a roadmap item.
 | 0.8     | 2026-12-12 | Known limitations 3 and 5 fixed, 2 eased and 6 half fixed by migration step 1; JS-018, JS-019                                                                                                                     |
 | 0.9     | 2027-01-01 | Aligned with the code after migration step 1: JS-023–025 added; JS-002, 004, 008–011, 013, 018, 020 and constraints 1, 4, 5, 7–9 updated; durability requirement; known limitation 14; two open questions settled |
 | 1.0     | 2027-01-01 | Known limitation 12 half fixed by the relevance threshold of migration step 2; JS-011 and JS-020: an unrelated question gets no context                                                                           |
+| 1.1     | 2027-01-01 | Open questions settled: session names follow the language of the conversation, the default becomes "New chat" (known limitation 7); the CLI adds documents too (lesson 14, #3)                                    |
