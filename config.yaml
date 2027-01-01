@@ -55,6 +55,19 @@ protocol:
 #       repeat_penalty: 1.1
 
 ####################################################################################################
+# Other models (optional)
+####################################################################################################
+# A new session uses the model above; /model in the CLI changes it to one of these. Each entry is written like protocol.
+# models:
+#   - name: "ollama"
+#     api_url: http://localhost:11434
+#     model:
+#       name: "qwen2.5:0.5b"
+#       parameters:
+#         temperature: 0.2
+#         context_size: 8192
+
+####################################################################################################
 # System Message Prompt
 ####################################################################################################
 system_message: |

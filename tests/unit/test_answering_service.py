@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
-"""AnsweringService: one question in a named session."""
+"""AnsweringService: one question in a named session, with the settings of that session."""
 
 import pytest
 
@@ -15,9 +15,12 @@ from chatterpy.conversation.domain.message import Role
 from chatterpy.conversation.ports.retrieval import RetrievalPort
 from chatterpy.knowledge.application.retrieval_service import RetrievalService
 from chatterpy.model_gateway.ports.chat_model import ChatRole
+from chatterpy.model_gateway.ports.chat_model_factory import ModelUnavailableError
 from tests.unit.fakes import (
     EMBEDDING,
+    SETTINGS,
     FakeChatModel,
+    FakeChatModelFactory,
     FakeRetrieval,
     InMemoryKnowledgeSpaceRepository,
     InMemoryVectorStore,
@@ -29,15 +32,21 @@ class Chat:
 
     def __init__(self, retrieval: RetrievalPort, policy: MemoryPolicy | None = None) -> None:
         repository = InMemorySessionRepositoryAdapter()
-        self.sessions = SessionService(
-            system_message="sys", memory_policy=policy or MemoryPolicy(), sessions=repository, retrieval=retrieval
-        )
         self.chat_model = FakeChatModel(fragments=["Hel", "lo"])
-        self.answering = AnsweringService(
-            chat_model=self.chat_model,
+        self.other_model = FakeChatModel(fragments=["Ciao"], summary="the other summary")
+        self.chat_models = FakeChatModelFactory({"m": self.chat_model, "other": self.other_model})
+        self.sessions = SessionService(
+            default_settings=SETTINGS,
+            memory_policy=policy or MemoryPolicy(),
             sessions=repository,
             retrieval=retrieval,
-            summarising=SummarisingService(self.chat_model),
+            chat_models=self.chat_models,
+        )
+        self.answering = AnsweringService(
+            chat_models=self.chat_models,
+            sessions=repository,
+            retrieval=retrieval,
+            summarising=SummarisingService(),
         )
         self.session_id = self.sessions.create_session().id
 
@@ -164,3 +173,69 @@ def test_summary_policy_sends_a_summary_and_the_last_exchange() -> None:
     assert [m.role for m in prompt] == [ChatRole.SYSTEM, ChatRole.SYSTEM, ChatRole.ASSISTANT, ChatRole.USER]
     assert prompt[1].content == "Summary of previous interactions: the summary"
     assert len(chat.chat_model.invoked) == 1
+
+
+def test_two_sessions_answer_with_two_models_in_the_same_run() -> None:
+    chat = Chat(FakeRetrieval(enabled=False))
+    other = chat.sessions.create_session().id
+    chat.sessions.choose_model(other, "ollama", "other")
+
+    assert chat.ask("first") == ["Hel", "lo"]
+    assert list(chat.answering.get_answer(other, "second")) == ["Ciao"]
+    assert chat.ask("third") == ["Hel", "lo"]
+
+    assert [prompt[-1].content for prompt in chat.chat_model.streamed] == ["first", "third"]
+    assert [prompt[-1].content for prompt in chat.other_model.streamed] == ["second"]
+
+
+def test_the_summary_is_written_by_the_model_of_the_session() -> None:
+    chat = Chat(FakeRetrieval(enabled=False), MemoryPolicy(MemoryKind.SUMMARY))
+    chat.sessions.choose_model(chat.session_id, "ollama", "other")
+
+    for question in ["q1", "q2", "q3"]:
+        chat.ask(question)
+
+    assert chat.chat_model.invoked == []
+    assert len(chat.other_model.invoked) == 1
+    assert chat.other_model.streamed[2][1].content == "Summary of previous interactions: the other summary"
+
+
+def test_changed_settings_apply_from_the_next_question() -> None:
+    chat = Chat(FakeRetrieval(enabled=False))
+    chat.ask("first")
+
+    chat.sessions.change_temperature(chat.session_id, 0.1)
+    chat.sessions.change_system_message(chat.session_id, "Answer in verse.")
+    chat.ask("second")
+
+    assert chat.chat_models.requested[-1] == ("ollama", "m", 0.1)
+    assert [m.content for m in chat.chat_model.streamed[1]] == ["Answer in verse.", "first", "Hello", "second"]
+
+
+def test_a_session_with_rag_off_does_not_search_its_documents() -> None:
+    retrieval = FakeRetrieval(enabled=True, chunks=["chunk A"])
+    chat = Chat(retrieval)
+    other = chat.sessions.create_session().id
+    chat.sessions.use_documents(chat.session_id, False)
+
+    chat.ask("question")
+    list(chat.answering.get_answer(other, "question"))
+
+    assert retrieval.questions == [(other, "question")]
+    assert [m.role for m in chat.chat_model.streamed[0]] == [ChatRole.SYSTEM, ChatRole.USER]
+
+
+def test_a_model_that_is_no_longer_available_is_reported_before_anything_changes() -> None:
+    retrieval = FakeRetrieval(enabled=True, chunks=["chunk A"])
+    chat = Chat(retrieval)
+    del chat.chat_models.models["m"]
+
+    with pytest.raises(ModelUnavailableError):
+        chat.ask("question")
+
+    assert chat.stored() == []
+    assert retrieval.questions == []
+    assert chat.sessions.get_session(chat.session_id).name == "New chat"
+
+    chat.sessions.choose_model(chat.session_id, "ollama", "other")
+    assert chat.ask("question") == ["Ciao"]

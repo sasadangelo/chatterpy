@@ -23,7 +23,16 @@ from chatterpy.conversation.application.answering_service import AnsweringServic
 from chatterpy.conversation.application.session_service import SessionService
 from chatterpy.conversation.application.summarising_service import SummarisingService
 from chatterpy.conversation.domain.memory_policy import MemoryKind, MemoryPolicy
-from chatterpy.core import AppSettings, LogConfig, LoggerManager, MemoryConfig, load_settings, setup_logging
+from chatterpy.conversation.domain.session_settings import SessionSettings
+from chatterpy.core import (
+    AppSettings,
+    LogConfig,
+    LoggerManager,
+    MemoryConfig,
+    ProtocolConfig,
+    load_settings,
+    setup_logging,
+)
 from chatterpy.core.database import create_database_engine
 from chatterpy.knowledge.adapters.pdf_source_loader import PdfSourceLoaderAdapter
 from chatterpy.knowledge.adapters.qdrant_vector_store import QdrantVectorStoreAdapter
@@ -35,8 +44,9 @@ from chatterpy.knowledge.application.ingestion_service import IngestionService
 from chatterpy.knowledge.application.retrieval_service import RetrievalService
 from chatterpy.knowledge.domain.knowledge_space import Embedding
 from chatterpy.knowledge.domain.source import SourceKind
-from chatterpy.model_gateway.adapters.factory import create_chat_model, create_embedding_model
-from chatterpy.model_gateway.ports.chat_model import ChatModelPort
+from chatterpy.model_gateway.adapters.factory import create_embedding_model
+from chatterpy.model_gateway.adapters.langchain_chat_model_factory import LangChainChatModelFactoryAdapter
+from chatterpy.model_gateway.ports.chat_model_factory import ChatModelFactoryPort, ModelSettings
 from chatterpy.model_gateway.ports.embedding_model import EmbeddingModelPort
 
 # src/chatterpy/bootstrap.py -> the project root, where config.yaml and .env live
@@ -124,6 +134,44 @@ def build_embedding_model(settings: AppSettings) -> EmbeddingModelPort:
     )
 
 
+def model_settings(config: ProtocolConfig) -> ModelSettings:
+    """A model of the settings in the Model Gateway's terms."""
+    return ModelSettings(
+        provider=config.name.value,
+        api_url=config.api_url,
+        model=config.model.name,
+        parameters=config.model.parameters,
+        project_id=config.project_id,
+    )
+
+
+def available_models(settings: AppSettings) -> list[ModelSettings]:
+    """The models a session can use: the default one, then the others. The default one may be repeated in the list."""
+    default: ModelSettings = model_settings(settings.protocol)
+    others: list[ModelSettings] = [model_settings(config) for config in settings.models]
+    return [default] + [m for m in others if (m.provider, m.model) != (default.provider, default.model)]
+
+
+def build_chat_model_factory(settings: AppSettings) -> ChatModelFactoryPort:
+    """The factory of the chat models a session can use."""
+    return LangChainChatModelFactoryAdapter(models=available_models(settings))
+
+
+def default_session_settings(settings: AppSettings) -> SessionSettings:
+    """
+    The settings a new session copies. Its RAG is on even when `rag.enabled` is false: that setting turns RAG off for
+    every session, and turning it on again must not leave behind sessions with their own RAG off.
+    """
+    default: ModelSettings = model_settings(settings.protocol)
+    return SessionSettings(
+        provider=default.provider,
+        model=default.model,
+        temperature=default.temperature,
+        system_message=settings.system_message,
+        rag_enabled=True,
+    )
+
+
 def memory_policy(config: MemoryConfig) -> MemoryPolicy:
     """The memory policy of the settings; a window without a size keeps 10 exchanges."""
     kind = MemoryKind(config.chat_history.value)
@@ -170,7 +218,10 @@ def build_knowledge_services(settings: AppSettings) -> KnowledgeServices:
 def build_chat_services(settings: AppSettings) -> ChatServices:
     """Sessions, answering and knowledge services for one chat interface (a CLI process or a browser tab)."""
     logger = LoggerManager.get_logger(name="bootstrap")
-    chat_model: ChatModelPort = create_chat_model(config=settings.protocol)
+    chat_models: ChatModelFactoryPort = build_chat_model_factory(settings)
+    defaults: SessionSettings = default_session_settings(settings)
+    # created now, so a default model that cannot be set up is reported at start and not at the first question
+    chat_models.get(defaults.provider, defaults.model, defaults.temperature)
     logger.info(f"System Message: {settings.system_message}")
 
     policy: MemoryPolicy = memory_policy(settings.memory)
@@ -178,19 +229,18 @@ def build_chat_services(settings: AppSettings) -> ChatServices:
     logger.info(f"Memory policy: {policy.kind.value}{window}")
 
     knowledge = build_knowledge_services(settings)
-    repository = SqlAlchemySessionRepositoryAdapter(
-        database(settings), system_message=settings.system_message, memory_policy=policy
-    )
+    repository = SqlAlchemySessionRepositoryAdapter(database(settings), default_settings=defaults, memory_policy=policy)
     sessions = SessionService(
-        system_message=settings.system_message,
+        default_settings=defaults,
         memory_policy=policy,
         sessions=repository,
         retrieval=knowledge.retrieval,
+        chat_models=chat_models,
     )
     answering = AnsweringService(
-        chat_model=chat_model,
+        chat_models=chat_models,
         sessions=repository,
         retrieval=knowledge.retrieval,
-        summarising=SummarisingService(chat_model=chat_model),
+        summarising=SummarisingService(),
     )
     return ChatServices(sessions=sessions, answering=answering, knowledge=knowledge)

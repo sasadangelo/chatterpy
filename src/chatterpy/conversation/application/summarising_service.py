@@ -9,18 +9,15 @@ _SPEAKERS: dict[Role, str] = {Role.USER: "Human", Role.ASSISTANT: "AI"}
 
 
 class SummarisingService:
-    """Replaces the older part of a history with a summary written by the chat model."""
+    """Replaces the older part of a history with a summary written by the session's chat model."""
 
-    def __init__(self, chat_model: ChatModelPort) -> None:
-        self._chat_model: ChatModelPort = chat_model
-
-    def summarise(self, messages: list[Message]) -> Message:
-        """A summary message of the given questions and answers."""
+    def summarise(self, chat_model: ChatModelPort, messages: list[Message]) -> Message:
+        """A summary message of the given questions and answers, written by the given model."""
         transcript: str = "\n".join(f"{_SPEAKERS[m.role]}: {m.content}" for m in messages)
         # Explicitly request a summary in English
         prompt: str = (
             "Summarize the following conversation history concisely in English. "
             f"Focus on key facts and context: {transcript}"
         )
-        summary: ChatMessage = self._chat_model.invoke([ChatMessage(role=ChatRole.USER, content=prompt)])
+        summary: ChatMessage = chat_model.invoke([ChatMessage(role=ChatRole.USER, content=prompt)])
         return Message(role=Role.SUMMARY, content=f"Summary of previous interactions: {summary.content}")

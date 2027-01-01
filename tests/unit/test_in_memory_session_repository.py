@@ -9,12 +9,13 @@ from datetime import UTC, datetime, timedelta
 from chatterpy.conversation.adapters.in_memory_session_repository import InMemorySessionRepositoryAdapter
 from chatterpy.conversation.domain.memory_policy import MemoryPolicy
 from chatterpy.conversation.domain.session import Session
+from tests.unit.fakes import SETTINGS
 
 NOW = datetime(2026, 12, 12, tzinfo=UTC)
 
 
 def session(minutes: int) -> Session:
-    return Session(system_message="sys", memory_policy=MemoryPolicy(), created_at=NOW + timedelta(minutes=minutes))
+    return Session(settings=SETTINGS, memory_policy=MemoryPolicy(), created_at=NOW + timedelta(minutes=minutes))
 
 
 def test_save_get_list_delete() -> None:

@@ -17,9 +17,14 @@ from chatterpy.model_gateway.adapters.ollama_chat_model import OllamaChatModelAd
 from chatterpy.model_gateway.adapters.ollama_embedding_model import OllamaEmbeddingModelAdapter
 from chatterpy.model_gateway.adapters.openai_chat_model import OpenAIChatModelAdapter
 from chatterpy.model_gateway.ports.chat_model import ChatMessage, ChatRole
+from chatterpy.model_gateway.ports.chat_model_factory import ModelSettings
 
 CHAT_URL = "https://api.openai.com/v1"
 EMBEDDING_URL = "http://embeddings.local:11434"
+
+
+def model(provider: str, api_url: str = "http://localhost:11434", **parameters: object) -> ModelSettings:
+    return ModelSettings(provider=provider, api_url=api_url, model="some-model", parameters=parameters)
 
 
 def protocol(name: ProtocolName, api_url: str = "http://localhost:11434") -> ProtocolConfig:
@@ -27,13 +32,13 @@ def protocol(name: ProtocolName, api_url: str = "http://localhost:11434") -> Pro
 
 
 def test_ollama_chat_model() -> None:
-    assert isinstance(create_chat_model(protocol(ProtocolName.OLLAMA)), OllamaChatModelAdapter)
+    assert isinstance(create_chat_model(model("ollama")), OllamaChatModelAdapter)
 
 
 def test_openai_chat_model(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
 
-    assert isinstance(create_chat_model(protocol(ProtocolName.OPENAI, CHAT_URL)), OpenAIChatModelAdapter)
+    assert isinstance(create_chat_model(model("openai", CHAT_URL)), OpenAIChatModelAdapter)
 
 
 def test_ollama_parameters_get_ollama_names() -> None:
@@ -66,10 +71,10 @@ def test_embeddings_use_their_own_url_not_the_chat_providers() -> None:
         rag=RagConfig(embedding_api_url=EMBEDDING_URL),
     )
 
-    model = bootstrap.build_embedding_model(settings)
+    embedding_model = bootstrap.build_embedding_model(settings)
 
-    assert isinstance(model, OllamaEmbeddingModelAdapter)
-    assert model.base_url == EMBEDDING_URL
+    assert isinstance(embedding_model, OllamaEmbeddingModelAdapter)
+    assert embedding_model.base_url == EMBEDDING_URL
 
 
 def test_embedding_url_defaults_to_local_ollama() -> None:

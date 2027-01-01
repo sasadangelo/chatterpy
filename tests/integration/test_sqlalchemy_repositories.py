@@ -17,6 +17,7 @@ from chatterpy.conversation.adapters.sqlalchemy_session_repository import SqlAlc
 from chatterpy.conversation.domain.memory_policy import MemoryPolicy
 from chatterpy.conversation.domain.message import Message, Role
 from chatterpy.conversation.domain.session import Session
+from chatterpy.conversation.domain.session_settings import SessionSettings
 from chatterpy.core.database import create_database_engine
 from chatterpy.knowledge.adapters.sqlalchemy_knowledge_space_repository import (
     SqlAlchemyKnowledgeSpaceRepositoryAdapter,
@@ -25,6 +26,7 @@ from chatterpy.knowledge.adapters.sqlalchemy_source_repository import SqlAlchemy
 from chatterpy.knowledge.domain.knowledge_space import Embedding, KnowledgeSpace
 from chatterpy.knowledge.domain.source import Source, SourceKind, SourceStatus
 from chatterpy.knowledge.ports.source_repository import DuplicateSourceError, UnknownKnowledgeSpaceError
+from tests.unit.fakes import SETTINGS
 
 EMBEDDING = Embedding(provider="ollama", model="embeddinggemma-2:570m", vector_size=768, distance_function="Cosine")
 POLICY = MemoryPolicy()
@@ -44,7 +46,7 @@ def db(engine: Engine) -> sessionmaker[DbSession]:
 
 @pytest.fixture
 def sessions(db: sessionmaker[DbSession]) -> SqlAlchemySessionRepositoryAdapter:
-    return SqlAlchemySessionRepositoryAdapter(db, system_message="Be helpful", memory_policy=POLICY)
+    return SqlAlchemySessionRepositoryAdapter(db, default_settings=SETTINGS, memory_policy=POLICY)
 
 
 @pytest.fixture
@@ -58,7 +60,7 @@ def sources(db: sessionmaker[DbSession]) -> SqlAlchemySourceRepositoryAdapter:
 
 
 def session_with(*exchanges: tuple[str, str]) -> Session:
-    session = Session(system_message="Be helpful", memory_policy=POLICY)
+    session = Session(settings=SETTINGS, memory_policy=POLICY)
     for question, answer in exchanges:
         session.conversation.add_message(Message(Role.USER, question))
         session.conversation.add_message(Message(Role.ASSISTANT, answer, metadata={"model": "llama3.1"}))
@@ -85,7 +87,7 @@ def test_a_session_is_restored_with_its_name_and_history_in_order(
     sessions.save(saved)
 
     # another process: a new adapter on the same database
-    loaded = SqlAlchemySessionRepositoryAdapter(db, system_message="Be helpful", memory_policy=POLICY).get(saved.id)
+    loaded = SqlAlchemySessionRepositoryAdapter(db, default_settings=SETTINGS, memory_policy=POLICY).get(saved.id)
 
     assert loaded is not None
     assert (loaded.id, loaded.name, loaded.knowledge_space_id) == (saved.id, "Xenobi", saved.id)
@@ -97,11 +99,32 @@ def test_a_session_is_restored_with_its_name_and_history_in_order(
         (Role.ASSISTANT, "In the PDF."),
     ]
     assert loaded.conversation.get_full_history()[1].metadata == {"model": "llama3.1"}
-    assert loaded.conversation.system_message == "Be helpful"
+
+
+@pytest.mark.parametrize("temperature", [0.2, None])
+def test_settings_survive_a_restart_and_a_change_of_the_defaults(
+    sessions: SqlAlchemySessionRepositoryAdapter, db: sessionmaker[DbSession], temperature: float | None
+) -> None:
+    changed, unchanged = session_with(), session_with()
+    sessions.save(changed)
+    sessions.save(unchanged)
+    changed.choose_model("openai", "mistral", temperature)
+    changed.change_system_message("Be brief")
+    changed.use_documents(False)
+    sessions.save(changed)
+
+    # another process, with other defaults
+    defaults = SessionSettings(provider="watsonx", model="granite", temperature=1.5, system_message="Other")
+    restarted = SqlAlchemySessionRepositoryAdapter(db, default_settings=defaults, memory_policy=POLICY)
+
+    loaded, other = restarted.get(changed.id), restarted.get(unchanged.id)
+    assert loaded is not None and other is not None
+    assert loaded.settings == SessionSettings("openai", "mistral", temperature, "Be brief", rag_enabled=False)
+    assert other.settings == SETTINGS
 
 
 def test_timestamps_come_back_in_utc(sessions: SqlAlchemySessionRepositoryAdapter) -> None:
-    saved = Session(system_message="", memory_policy=POLICY, created_at=datetime(2026, 12, 12, 10, 30, tzinfo=UTC))
+    saved = Session(settings=SETTINGS, memory_policy=POLICY, created_at=datetime(2026, 12, 12, 10, 30, tzinfo=UTC))
     sessions.save(saved)
 
     loaded = sessions.get(saved.id)
@@ -140,8 +163,8 @@ def test_a_cleared_history_is_stored_again_from_the_start(sessions: SqlAlchemySe
 
 
 def test_sessions_are_listed_oldest_first(sessions: SqlAlchemySessionRepositoryAdapter) -> None:
-    older = Session(system_message="", memory_policy=POLICY, created_at=datetime(2026, 1, 1, tzinfo=UTC))
-    newer = Session(system_message="", memory_policy=POLICY, created_at=datetime(2026, 6, 1, tzinfo=UTC))
+    older = Session(settings=SETTINGS, memory_policy=POLICY, created_at=datetime(2026, 1, 1, tzinfo=UTC))
+    newer = Session(settings=SETTINGS, memory_policy=POLICY, created_at=datetime(2026, 6, 1, tzinfo=UTC))
     sessions.save(newer)
     sessions.save(older)
 

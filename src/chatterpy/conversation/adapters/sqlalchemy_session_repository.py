@@ -14,6 +14,7 @@ from chatterpy.conversation.adapters.sqlalchemy_models import MessageDAO, Sessio
 from chatterpy.conversation.domain.memory_policy import MemoryPolicy
 from chatterpy.conversation.domain.message import Message, Role
 from chatterpy.conversation.domain.session import Session
+from chatterpy.conversation.domain.session_settings import SessionSettings
 
 
 class SqlAlchemySessionRepositoryAdapter:
@@ -22,19 +23,22 @@ class SqlAlchemySessionRepositoryAdapter:
 
     Messages are only added to a history, or all removed by clearing it, so saving a session inserts the messages
     that are not stored yet; a history shorter than the stored one was cleared, and is stored again from the start.
+
+    A session created before sessions had settings has none stored, and gets the defaults each time it is loaded. Its
+    settings are stored when one of them is changed, so until then it follows the defaults of the configuration.
     """
 
     def __init__(
-        self, session_factory: sessionmaker[DbSession], system_message: str, memory_policy: MemoryPolicy
+        self, session_factory: sessionmaker[DbSession], default_settings: SessionSettings, memory_policy: MemoryPolicy
     ) -> None:
         """
         Args:
             session_factory: Opens a connection to the database
-            system_message: Given to every session loaded: it is configuration, not stored
+            default_settings: Given to the sessions that have no settings stored
             memory_policy: Given to every session loaded: it is configuration, not stored
         """
         self._session_factory: sessionmaker[DbSession] = session_factory
-        self._system_message: str = system_message
+        self._default_settings: SessionSettings = default_settings
         self._memory_policy: MemoryPolicy = memory_policy
 
     def save(self, session: Session) -> None:
@@ -47,8 +51,11 @@ class SqlAlchemySessionRepositoryAdapter:
                     knowledge_space_id=session.knowledge_space_id,
                     created_at=session.created_at,
                 )
+                _store_settings(dao, session.settings)
                 db.add(dao)
                 db.flush()
+            elif session.settings != self._settings_of(dao):
+                _store_settings(dao, session.settings)
             dao.name = session.name
             dao.updated_at = datetime.now(UTC)
 
@@ -77,7 +84,7 @@ class SqlAlchemySessionRepositoryAdapter:
 
     def _to_domain(self, db: DbSession, dao: SessionDAO) -> Session:
         session = Session(
-            system_message=self._system_message,
+            settings=self._settings_of(dao),
             memory_policy=self._memory_policy,
             session_id=dao.public_id,
             name=dao.name,
@@ -93,6 +100,26 @@ class SqlAlchemySessionRepositoryAdapter:
                 )
             )
         return session
+
+    def _settings_of(self, dao: SessionDAO) -> SessionSettings:
+        """The stored settings, or the defaults if there are none."""
+        if dao.provider is None or dao.model is None or dao.system_message is None or dao.rag_enabled is None:
+            return self._default_settings
+        return SessionSettings(
+            provider=dao.provider,
+            model=dao.model,
+            temperature=dao.temperature,
+            system_message=dao.system_message,
+            rag_enabled=dao.rag_enabled,
+        )
+
+
+def _store_settings(dao: SessionDAO, settings: SessionSettings) -> None:
+    dao.provider = settings.provider
+    dao.model = settings.model
+    dao.temperature = settings.temperature
+    dao.system_message = settings.system_message
+    dao.rag_enabled = settings.rag_enabled
 
 
 def _to_dao(session_id: int, message: Message) -> MessageDAO:

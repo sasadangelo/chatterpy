@@ -6,7 +6,7 @@ from enum import Enum
 from pathlib import Path
 from typing import ClassVar
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 from pydantic_settings.sources import YamlConfigSettingsSource
 
@@ -90,7 +90,10 @@ class LogConfig(BaseSettings):
 
 
 class AppSettings(BaseSettings):
+    # The default model: a new session starts with it
     protocol: ProtocolConfig
+    # Other models a session can choose, each written like `protocol`
+    models: list[ProtocolConfig] = []
     system_message: str
     log: LogConfig
     datawave_log: LogConfig
@@ -103,6 +106,18 @@ class AppSettings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @field_validator("models")
+    @classmethod
+    def _each_model_once(cls, models: list[ProtocolConfig]) -> list[ProtocolConfig]:
+        """A session remembers its model by provider and name, so they must tell two models apart."""
+        seen: set[tuple[ProtocolName, str]] = set()
+        for config in models:
+            key = (config.name, config.model.name)
+            if key in seen:
+                raise ValueError(f"the model {config.model.name} ({config.name.value}) is listed twice")
+            seen.add(key)
+        return models
 
     @classmethod
     def settings_customise_sources(

@@ -9,19 +9,13 @@ from chatterpy.conversation.domain.message import Message, Role
 class Conversation:
     """The history of one session: questions and answers, and the policy that chooses what the model receives."""
 
-    def __init__(self, system_message: str, memory_policy: MemoryPolicy) -> None:
+    def __init__(self, memory_policy: MemoryPolicy) -> None:
         """
         Args:
-            system_message: The system prompt that defines the AI's behavior
             memory_policy: Decides which part of the history is sent to the model
         """
-        self._system_message: str = system_message
         self._memory_policy: MemoryPolicy = memory_policy
         self._history: list[Message] = []
-
-    @property
-    def system_message(self) -> str:
-        return self._system_message
 
     @property
     def memory_policy(self) -> MemoryPolicy:
@@ -43,7 +37,7 @@ class Conversation:
         return self._history.copy()
 
     def clear_history(self) -> None:
-        """Clear the history (the system message stays)."""
+        """Remove every message."""
         self._history.clear()
 
     def get_message_count(self) -> int:

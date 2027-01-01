@@ -24,12 +24,24 @@ CREATE TABLE IF NOT EXISTS sessions (
     public_id           VARCHAR(36)  NOT NULL,
     name                VARCHAR(43)  NOT NULL DEFAULT 'New chat',
     knowledge_space_id  VARCHAR(36)  NOT NULL,  -- knowledge_spaces.public_id, another context: no FK
+
+    -- the session's settings; all NULL in a session created before them, which follows the defaults of config.yaml
+    provider            VARCHAR(32),
+    model               VARCHAR(128),
+    temperature         FLOAT,                  -- NULL with a model: the provider's default
+    system_message      TEXT,
+    rag_enabled         BOOLEAN,
+
     created_at          TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at          TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT uq_sessions_public_id UNIQUE (public_id),
     CONSTRAINT uq_sessions_knowledge_space_id UNIQUE (knowledge_space_id),
-    CONSTRAINT ck_sessions_name_length CHECK (length(name) BETWEEN 1 AND 43)
+    CONSTRAINT ck_sessions_name_length CHECK (length(name) BETWEEN 1 AND 43),
+    CONSTRAINT ck_sessions_settings CHECK (
+        (provider IS NULL AND model IS NULL AND temperature IS NULL AND system_message IS NULL AND rag_enabled IS NULL)
+        OR (provider IS NOT NULL AND model IS NOT NULL AND system_message IS NOT NULL AND rag_enabled IS NOT NULL)
+    )
 );
 
 -- messages: the questions and answers of a session, in insertion order

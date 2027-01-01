@@ -7,8 +7,10 @@
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from chatterpy import bootstrap
+from chatterpy.conversation.domain.session_settings import SessionSettings
 from chatterpy.core import AppSettings, MemoryType, ProtocolName, RagConfig, load_settings
 
 MINIMAL_CONFIG = """
@@ -82,3 +84,54 @@ def test_environment_variable_chooses_another_file(monkeypatch: pytest.MonkeyPat
 
 def test_rag_is_enabled_by_default() -> None:
     assert RagConfig().enabled is True
+
+
+MODELS = """
+models:
+  - name: ollama
+    api_url: http://localhost:11434
+    model:
+      name: llama3.1:latest
+      parameters:
+        temperature: 0.1
+  - name: openai
+    api_url: http://localhost:8000/v1
+    model:
+      name: mistral
+      parameters:
+        temperature: 0.3
+        context_size: 4096
+"""
+
+
+def test_without_a_list_of_models_there_is_only_the_default_one(config_path: Path) -> None:
+    [model] = bootstrap.available_models(load_settings(config_path))
+
+    assert (model.provider, model.model, model.temperature) == ("ollama", "llama3.1:latest", None)
+
+
+def test_the_default_model_comes_first_and_is_the_one_of_protocol_even_if_listed(config_path: Path) -> None:
+    config_path.write_text(MINIMAL_CONFIG + MODELS)
+
+    default, other = bootstrap.available_models(load_settings(config_path))
+
+    assert (default.provider, default.model, default.temperature) == ("ollama", "llama3.1:latest", None)
+    assert (other.provider, other.model, other.api_url) == ("openai", "mistral", "http://localhost:8000/v1")
+    assert other.parameters == {"temperature": 0.3, "context_size": 4096}
+
+
+def test_a_model_listed_twice_is_refused(config_path: Path) -> None:
+    entries = MODELS.replace("models:\n", "")
+    config_path.write_text(MINIMAL_CONFIG + MODELS + entries.lstrip("\n"))
+
+    with pytest.raises(ValidationError, match="llama3.1:latest \\(ollama\\) is listed twice"):
+        load_settings(config_path)
+
+
+def test_new_sessions_get_the_defaults_of_the_file(config_path: Path) -> None:
+    config_path.write_text(MINIMAL_CONFIG.replace("enabled: true", "enabled: false"))
+
+    # RAG disabled for every session is not copied: enabling it again must give every session its documents back
+    assert bootstrap.default_session_settings(load_settings(config_path)) == SessionSettings(
+        provider="ollama", model="llama3.1:latest", temperature=None, system_message="Be brief.", rag_enabled=True
+    )

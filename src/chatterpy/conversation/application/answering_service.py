@@ -10,10 +10,12 @@ from chatterpy.conversation.application.summarising_service import SummarisingSe
 from chatterpy.conversation.domain.conversation import Conversation
 from chatterpy.conversation.domain.message import Message, Role
 from chatterpy.conversation.domain.session import Session
+from chatterpy.conversation.domain.session_settings import SessionSettings
 from chatterpy.conversation.ports.retrieval import RetrievalPort
 from chatterpy.conversation.ports.session_repository import SessionRepositoryPort
 from chatterpy.core import LoggerManager
 from chatterpy.model_gateway.ports.chat_model import ChatMessage, ChatModelPort
+from chatterpy.model_gateway.ports.chat_model_factory import ChatModelFactoryPort
 
 # Says where the excerpts come from: without it, the model takes them for something the user wrote earlier in the
 # conversation ("as you told me before")
@@ -26,24 +28,24 @@ CONTEXT_PREAMBLE = (
 
 
 class AnsweringService:
-    """Answers a question in a session, with the session's history and, if enabled, retrieved context."""
+    """Answers a question in a session, with the session's settings, its history and, if enabled, retrieved context."""
 
     def __init__(
         self,
-        chat_model: ChatModelPort,
+        chat_models: ChatModelFactoryPort,
         sessions: SessionRepositoryPort,
         retrieval: RetrievalPort,
         summarising: SummarisingService,
     ) -> None:
         """
         Args:
-            chat_model: The chat model that writes the answers
+            chat_models: Gives the chat model of each session, which writes its answers and its summaries
             sessions: Where the sessions are kept: the question and the answer are saved in theirs
             retrieval: The Knowledge context, to retrieve context from the session's knowledge space
             summarising: Writes the summaries of the summary memory policy
         """
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
-        self._chat_model: ChatModelPort = chat_model
+        self._chat_models: ChatModelFactoryPort = chat_models
         self._sessions: SessionRepositoryPort = sessions
         self._retrieval: RetrievalPort = retrieval
         self._summarising: SummarisingService = summarising
@@ -53,11 +55,11 @@ class AnsweringService:
         Get an answer for the given question in a session.
 
         This method:
-        1. Retrieves relevant context from the session's knowledge space if RAG is enabled
+        1. Retrieves relevant context from the session's knowledge space if RAG is enabled, in general and for it
         2. Names the session from the question if it still has the default name
         3. Adds the question to the history
         4. Builds the prompt: the history chosen by the memory policy, with the context just before the question
-        5. Streams the model's answer
+        5. Streams the answer of the session's model
         6. Adds the complete answer to the history
 
         The retrieved context is used for this question only: it is not stored in the history.
@@ -71,25 +73,30 @@ class AnsweringService:
 
         Raises:
             SessionNotFoundError: If there is no session with this ID
+            ModelUnavailableError: If the session's model cannot be used; the question is not added to the history
         """
         session: Session | None = self._sessions.get(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)
 
+        settings: SessionSettings = session.settings
+        chat_model: ChatModelPort = self._chat_models.get(settings.provider, settings.model, settings.temperature)
+        self._logger.info(f"Session {session.id} answers with {settings.model} ({settings.provider})")
+
         context: list[str] | None = None
-        if self._retrieval.is_enabled():
+        if settings.rag_enabled and self._retrieval.is_enabled():
             context = self._retrieval.retrieve(knowledge_space_id=session.knowledge_space_id, question=question)
 
         session.name_from_first_message(question)
         conversation: Conversation = session.conversation
         conversation.add_message(Message(role=Role.USER, content=question))
 
-        messages: list[Message] = self._prompt_messages(conversation, context)
-        prompt: list[ChatMessage] = to_chat_messages(conversation.system_message, messages)
+        messages: list[Message] = self._prompt_messages(chat_model, conversation, context)
+        prompt: list[ChatMessage] = to_chat_messages(settings.system_message, messages)
         self._log_messages(prompt)
 
         fragments: list[str] = []
-        for fragment in self._chat_model.stream(prompt):
+        for fragment in chat_model.stream(prompt):
             yield fragment
             fragments.append(fragment)
 
@@ -97,10 +104,13 @@ class AnsweringService:
             conversation.add_message(Message(role=Role.ASSISTANT, content="".join(fragments)))
         self._sessions.save(session)
 
-    def _prompt_messages(self, conversation: Conversation, context: list[str] | None) -> list[Message]:
+    def _prompt_messages(
+        self, chat_model: ChatModelPort, conversation: Conversation, context: list[str] | None
+    ) -> list[Message]:
         """The history the memory policy chooses, ending with the question, and the context just before it."""
         to_summarise, kept = conversation.memory_policy.select(conversation.get_full_history())
-        messages: list[Message] = ([self._summarising.summarise(to_summarise)] if to_summarise else []) + kept
+        summary: list[Message] = [self._summarising.summarise(chat_model, to_summarise)] if to_summarise else []
+        messages: list[Message] = summary + kept
         if context:
             context_text: str = "\n".join(context)
             content: str = f"{CONTEXT_PREAMBLE}\n\n{context_text}"
