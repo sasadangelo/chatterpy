@@ -78,8 +78,13 @@ classDiagram
         }
         class RetrievalSettings {
             <<Value object>>
-            topKChunks, chunkSize, chunkOverlap
+            topKChunks, minRelevanceScore
+            chunkSize, chunkOverlap
             embeddingModel, vectorSize, distance
+        }
+        class ScoredChunk {
+            <<Value object>>
+            text, score
         }
     }
 
@@ -115,6 +120,7 @@ classDiagram
     Session ..> KnowledgeSpace : by ID, same value as Session id
     KnowledgeSpace "1" *-- "0..*" Source : contains
     KnowledgeSpace --> RetrievalSettings : split, embedded and searched with
+    KnowledgeSpace ..> ScoredChunk : found by a search
     Message ..> ChatMessage : translated into, for a prompt
 ```
 
@@ -151,7 +157,7 @@ frontend, CLI), and every request names its session explicitly
 | Bounded contexts | 4     |
 | Aggregates       | 3     |
 | Entities         | 5     |
-| Value objects    | 6     |
+| Value objects    | 7     |
 | Domain services  | 6     |
 | Domain events    | 14    |
 
@@ -186,10 +192,11 @@ frontend, CLI), and every request names its session explicitly
     ([ADR-010](../architecture/decisions.md#adr-010--identity-is-a-fourth-bounded-context-ownership-is-checked-in-application-services)).
 11. **Deleting a session deletes its knowledge space.** The knowledge space reacts to `SessionDeleted`, which removes
     the orphaned collections of 0.2.0 ([known limitation 4](../requirements/README.md#known-limitations)).
-12. **A value object only when it groups values or has variants.** Message, MemoryPolicy, Embedding, RetrievalSettings,
-    ModelSettings and ChatMessage hold several values that only make sense together, so they are value objects. A single value
-    with a rule is a plain attribute, and the rule lives in the method of the root that sets it: the session name is
-    text, shortened by `Session.nameFromFirstMessage`; the IDs are UUIDs; a chunk is text; the system message is text.
+12. **A value object only when it groups values or has variants.** Message, MemoryPolicy, Embedding, ScoredChunk,
+    RetrievalSettings, ModelSettings and ChatMessage hold several values that only make sense together, so they are
+    value objects. A single value with a rule is a plain attribute, and the rule lives in the method of the root that sets it: the session name is
+    text, shortened by `Session.nameFromFirstMessage`; the IDs are UUIDs; a chunk is text, and only a search
+    result pairs it with a score (ScoredChunk); the system message is text.
     Replaces the SessionName, Instructions, Chunk, RetrievedContext and ID value objects of version 0.2.
 13. **Every concept belongs to one bounded context, and so to one package.** The domain objects of each context are
     in its `domain/` package and are used by the other contexts only through its ports: the Model Gateway's
@@ -238,3 +245,4 @@ Where Chatterpy 0.2.0 differed from this model, and the [migration step](../arch
 | 0.7     | 2026-12-12 | Database design for step 1: Source becomes an entity of the KnowledgeSpace aggregate (decision 14); KnowledgeSpace records vector size and distance function; open question on sources settled; differences table repaired                                                       |
 | 0.8     | 2026-12-12 | Migration step 1: sessions, knowledge spaces and sources persisted; Source is an entity in the code; Embedding value object                                                                                                                                                      |
 | 0.9     | 2027-01-01 | Aligned with requirements 0.9: source status, duplicate and embedding settings in the glossary; a source's ingestion ends once; SourceAdded, SourceIngestionFailed, KnowledgeSpaceDeleted events; clients select the most recent session and share the sessions; 5 entities      |
+| 1.0     | 2027-01-01 | Migration step 2: minimum relevance score in RetrievalSettings; ScoredChunk value object, a chunk found by a search with its score (7 value objects)                                                                                                                             |

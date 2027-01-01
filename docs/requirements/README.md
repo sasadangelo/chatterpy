@@ -28,7 +28,7 @@ in the [roadmap](../ROADMAP.md).
 | -------------------- | ------------------------------- |
 | Actors               | 6 (2 human, 4 external systems) |
 | Job stories          | 25 (14 User, 11 Operator)       |
-| Acceptance criteria  | 86                              |
+| Acceptance criteria  | 88                              |
 | Business constraints | 9                               |
 | Known limitations    | 14                              |
 
@@ -72,7 +72,11 @@ candidate for a fix or a roadmap item.
 12. **Retrieval runs on every question, with the question as it is.** With RAG enabled, every question, even a
     greeting, adds the `top_k_chunks` closest chunks to the prompt, however far they are from it. The search uses the
     question alone, without the history, so a follow-up such as "and when was he born?" finds nothing useful
-    (JS-011).
+    (JS-011). _Half fixed in migration step 2: only the chunks with a similarity score at or above
+    `rag.min_relevance_score` are used, so most greetings and unrelated questions get no context. The scores of the two
+    kinds of question overlap: a very short message can still get some, and a request that names nothing in the
+    document, such as "summarise the document", can get none. The search still ignores the history; that is left to
+    step 6._
 13. **No memory policy knows the model's context limit.** The policies count messages, not tokens: buffer sends the
     whole history, window the last exchanges however long they are, and nothing accounts for the system message, the
     retrieved context or the room the answer needs. A long conversation can exceed the model's context: Ollama then
@@ -99,3 +103,4 @@ candidate for a fix or a roadmap item.
 | 0.7     | 2026-12-12 | JS-020: RAG is enabled by default                                                                                                                                                                                 |
 | 0.8     | 2026-12-12 | Known limitations 3 and 5 fixed, 2 eased and 6 half fixed by migration step 1; JS-018, JS-019                                                                                                                     |
 | 0.9     | 2027-01-01 | Aligned with the code after migration step 1: JS-023–025 added; JS-002, 004, 008–011, 013, 018, 020 and constraints 1, 4, 5, 7–9 updated; durability requirement; known limitation 14; two open questions settled |
+| 1.0     | 2027-01-01 | Known limitation 12 half fixed by the relevance threshold of migration step 2; JS-011 and JS-020: an unrelated question gets no context                                                                           |

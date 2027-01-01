@@ -183,7 +183,11 @@ them, **so that** I get answers about my material and not only the model's gener
 **Acceptance criteria:**
 
 - **Given** RAG is enabled and the current session has documents, **When** I ask a question, **Then** the chunks most
-  similar to the question (up to the configured number) are given to the model as context for its answer.
+  similar to the question (up to the configured number, and at or above the configured minimum relevance score) are
+  given to the model as context for its answer.
+- **Given** RAG is enabled and the current session has documents, **When** I write something unrelated to them, such as
+  a greeting, and no chunk reaches the minimum relevance score, **Then** the model answers without any retrieved
+  context (known limitation 12 says where the score falls short).
 - **Given** two sessions where only the first has a document, **When** I ask the same question about it in each,
   **Then** only the first session's answer can use that document.
 - **Given** RAG is enabled and the session has no documents, or RAG is disabled, **When** I ask a question, **Then**
@@ -374,6 +378,8 @@ off, **so that** I control the quality of the context given to the model.
   and overlap, and embedded with the configured embedding model.
 - **Given** RAG settings, **When** a question is asked, **Then** at most the configured number of chunks is retrieved,
   ranked with the configured distance function.
+- **Given** `rag.min_relevance_score`, **When** a question is asked, **Then** the chunks with a lower similarity score
+  are left out, and the log says how many were kept and the best score; without the setting, every chunk is kept.
 - **Given** the vector store folder does not exist, **When** the chatbot first needs it, **Then** it is created; if the
   path exists but is a file, the chatbot reports an error.
 
@@ -382,6 +388,8 @@ off, **so that** I control the quality of the context given to the model.
 - The embedding vector size must match the embedding model. Each session remembers the embedding model its documents
   were stored with: after a change of model, the existing sessions get no retrieved context (JS-011), and documents
   must be ingested again into new sessions.
+- The right minimum relevance score depends on the embedding model: the one in `config.yaml` was measured with the
+  default model, see [Configure](../Configure.md#minimum-relevance-score).
 
 ### JS-021 — Keep provider credentials out of the configuration
 
