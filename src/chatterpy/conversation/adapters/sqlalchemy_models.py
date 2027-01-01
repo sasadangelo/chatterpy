@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, String, Text, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from chatterpy.conversation.domain.session import Session
 from chatterpy.core.database import UtcDateTime
 
 
@@ -33,7 +34,7 @@ class SessionDAO(ConversationBase):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     public_id: Mapped[str] = mapped_column(String(36), unique=True)
-    name: Mapped[str] = mapped_column(String(43), default="Nuova chat", server_default="Nuova chat")
+    name: Mapped[str] = mapped_column(String(43), default=Session.DEFAULT_NAME, server_default=Session.DEFAULT_NAME)
     knowledge_space_id: Mapped[str] = mapped_column(String(36), unique=True)  # another context's UUID: no FK
 
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_now, server_default=func.current_timestamp())

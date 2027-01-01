@@ -8,10 +8,12 @@ SQLAlchemy building blocks shared by the repository adapters of every context: t
 Each context declares its own tables in its adapters; nothing here knows them.
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Engine, create_engine, event
+from sqlalchemy import Connection, DateTime, Engine, create_engine, event
 from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.pool import ConnectionPoolEntry
 from sqlalchemy.types import TypeDecorator
@@ -38,6 +40,32 @@ def _configure_sqlite_connection(dbapi_connection: DBAPIConnection, _record: Con
     cursor.execute("PRAGMA foreign_keys = ON")
     cursor.execute("PRAGMA journal_mode = WAL")
     cursor.close()
+
+
+@contextmanager
+def schema_change(engine: Engine) -> Iterator[Connection]:
+    """
+    A transaction for changing the schema, in which SQLite does not enforce foreign keys.
+
+    SQLite changes a table by copying it and dropping the old one: with foreign keys on, dropping it would also delete
+    the rows of the other tables that refer to it (the messages of every session).
+    """
+    with engine.connect() as connection:
+        sqlite: bool = engine.dialect.name == "sqlite"
+        if sqlite:
+            _set_foreign_keys(connection, enabled=False)
+        try:
+            with connection.begin():
+                yield connection
+        finally:
+            if sqlite:
+                _set_foreign_keys(connection, enabled=True)
+
+
+def _set_foreign_keys(connection: Connection, enabled: bool) -> None:
+    """SQLite ignores this setting inside a transaction, so it is changed in one of its own, with no other statement."""
+    connection.exec_driver_sql(f"PRAGMA foreign_keys = {'ON' if enabled else 'OFF'}")
+    connection.commit()
 
 
 class UtcDateTime(TypeDecorator[datetime]):

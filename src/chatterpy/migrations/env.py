@@ -14,7 +14,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import Connection
 
-from chatterpy.core.database import create_database_engine
+from chatterpy.core.database import create_database_engine, schema_change
 from chatterpy.migrations import TARGET_METADATA
 
 
@@ -46,6 +46,5 @@ if context.is_offline_mode():
 elif (connection := context.config.attributes.get("connection")) is not None:
     run(connection)
 else:
-    with create_database_engine(database_url()).connect() as own_connection:
+    with schema_change(create_database_engine(database_url())) as own_connection:
         run(own_connection)
-        own_connection.commit()
