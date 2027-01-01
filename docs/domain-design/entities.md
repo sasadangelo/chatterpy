@@ -113,7 +113,8 @@ Package `knowledge/`: each session's documents, and the parts relevant to a ques
 
 ### Embedding (value object)
 
-- **Description:** how the chunks of a knowledge space are turned into vectors.
+- **Description:** how the chunks of a knowledge space are turned into vectors; the _embedding settings_ of the
+  glossary.
 - **Attributes:** provider; model; vectorSize; distanceFunction.
 - **Equality:** same four values. Chunks embedded with one Embedding cannot be compared with a question embedded with
   another.

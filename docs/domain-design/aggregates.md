@@ -30,6 +30,8 @@ One aggregate per context that keeps state: the Model Gateway has none.
   - _Only its owner can add documents to it or retrieve from it._
   - _A document is held once._ A Source with the same content hash as one already ingested, or being ingested, is
     refused.
+  - _A Source's ingestion ends once._ A source moves from pending to ready, with its number of chunks, or to failed,
+    with the reason; a failed source stays failed, and the document can be added again as a new source.
   - _Chunks are only added by ingestion._ They are removed only with their Source or their knowledge space.
   - _All chunks of a knowledge space are embedded with the same model and vector size_, the ones configured when its
     collection was created.
@@ -51,6 +53,9 @@ One aggregate per context that keeps state: the Model Gateway has none.
 - **Session and KnowledgeSpace are created together**, in one step, with the same ID and owner.
 - **Deleting a session deletes its knowledge space** as a reaction to `SessionDeleted`. The two aggregates are saved
   separately, so for a short time the knowledge space can outlive its session; this eventual consistency is accepted.
+- **A source and its chunks are saved separately.** The source is recorded as pending before its chunks are stored,
+  and marked ready or failed after. If the process stops in between, the source stays pending and blocks its document
+  ([known limitation 14](../requirements/README.md#known-limitations)); step 3's background jobs detect such runs.
 
 ## Rules That Moved to the Clients
 
@@ -59,4 +64,6 @@ architecture the backend is stateless, so they become client behaviour:
 
 - _A person always has at least one session_: a client creates one when the user's session list is empty.
 - _Exactly one session is selected_: the web frontend or the CLI remembers the selected session and sends its ID with
-  every request.
+  every request. When none is selected, because the client starts or its selected session was deleted, it selects the
+  most recent session, or creates one if there are none (JS-023).
+- _Every client sees the same sessions_ (from step 4, those of the same owner); each keeps its own selection.

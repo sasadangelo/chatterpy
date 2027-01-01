@@ -35,8 +35,8 @@ _Part of the [Chatterpy requirements](README.md)._
 | Security       | There is no authentication: whoever can open the CLI or the GUI uses every session. API keys are kept in `.env`, separate from the configuration.                                                                                   |
 | Observability  | Rotating, compressed log files for the chatbot and DataWaeve, with configurable level.                                                                                                                                              |
 | Localisation   | The interface is in English. The conversation can be in any language the model supports; summaries made by the summary policy are in English.                                                                                       |
-| Isolation      | Sessions are isolated from each other: history, name and documents. All interfaces (CLI, every GUI browser tab) share the same sessions; each chooses its own current session.                                                         |
-| Durability     | Sessions, messages and the list of documents survive a restart, in a local database file; its schema is upgraded at start without losing data.                                                                                        |
+| Isolation      | Sessions are isolated from each other: history, name and documents. All interfaces (CLI, every GUI browser tab) share the same sessions; each chooses its own current session.                                                      |
+| Durability     | Sessions, messages and the list of documents survive a restart, in a local database file; its schema is upgraded at start without losing data.                                                                                      |
 
 ## Out of Scope
 

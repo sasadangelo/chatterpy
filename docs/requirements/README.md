@@ -88,14 +88,14 @@ candidate for a fix or a roadmap item.
 
 ## Change Log
 
-| Version | Date       | Change                                                                                              |
-| ------- | ---------- | --------------------------------------------------------------------------------------------------- |
-| 0.1     | 2026-12-05 | Initial requirements, reverse-engineered from Chatterpy 0.2.0                                       |
-| 0.2     | 2026-12-11 | Known limitation 12: retrieval on every question                                                    |
-| 0.3     | 2026-12-12 | Known limitation 1 fixed by migration step 0.6                                                      |
-| 0.4     | 2026-12-12 | Known limitation 13: no policy knows the model's context limit                                      |
-| 0.5     | 2026-12-12 | "Memory strategy" becomes "memory policy", as in the domain design                                  |
-| 0.6     | 2026-12-12 | Known limitations 4 and 10 fixed; JS-008: the last session can be deleted, and a new one is created |
-| 0.7     | 2026-12-12 | JS-020: RAG is enabled by default                                                                   |
-| 0.8     | 2026-12-12 | Known limitations 3 and 5 fixed, 2 eased and 6 half fixed by migration step 1; JS-018, JS-019       |
+| Version | Date       | Change                                                                                                                                                                                                            |
+| ------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.1     | 2026-12-05 | Initial requirements, reverse-engineered from Chatterpy 0.2.0                                                                                                                                                     |
+| 0.2     | 2026-12-11 | Known limitation 12: retrieval on every question                                                                                                                                                                  |
+| 0.3     | 2026-12-12 | Known limitation 1 fixed by migration step 0.6                                                                                                                                                                    |
+| 0.4     | 2026-12-12 | Known limitation 13: no policy knows the model's context limit                                                                                                                                                    |
+| 0.5     | 2026-12-12 | "Memory strategy" becomes "memory policy", as in the domain design                                                                                                                                                |
+| 0.6     | 2026-12-12 | Known limitations 4 and 10 fixed; JS-008: the last session can be deleted, and a new one is created                                                                                                               |
+| 0.7     | 2026-12-12 | JS-020: RAG is enabled by default                                                                                                                                                                                 |
+| 0.8     | 2026-12-12 | Known limitations 3 and 5 fixed, 2 eased and 6 half fixed by migration step 1; JS-018, JS-019                                                                                                                     |
 | 0.9     | 2027-01-01 | Aligned with the code after migration step 1: JS-023–025 added; JS-002, 004, 008–011, 013, 018, 020 and constraints 1, 4, 5, 7–9 updated; durability requirement; known limitation 14; two open questions settled |

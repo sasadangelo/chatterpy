@@ -2,25 +2,29 @@
 
 _Part of the [Chatterpy domain design](README.md)._
 
-Chatterpy has no event mechanism yet. These events are the facts the domain produces; in 0.2.0 each one is visible only
-as a state change and, for most, a log line. They are the natural hook for persistence (roadmap step 1) and for the
+Chatterpy has no event mechanism yet. These events are the facts the domain produces; each one is visible as a state
+change, saved in the database since roadmap step 1, and for most as a log line. They are the natural hook for the
 reactions between aggregates, such as deleting a knowledge space when its session is deleted.
 
-| Event                   | Trigger                                                                       | Payload                                    | Consumers                                  |
-| ----------------------- | ----------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------ |
-| `UserRegistered`        | RegisterUser                                                                  | userId, username                           | Log                                        |
-| `SessionCreated`        | CreateSession                                                                 | sessionId, ownerId, knowledgeSpaceId       | Log; clients refresh the session list      |
-| `KnowledgeSpaceCreated` | A session is created                                                          | knowledgeSpaceId, ownerId, embeddingModel  | Log                                        |
-| `SessionRenamed`        | First non-empty question in a session with the default name, or RenameSession | sessionId, name                            | Log; session lists show the new name       |
-| `SessionDeleted`        | DeleteSession                                                                 | sessionId, knowledgeSpaceId                | Log; Knowledge deletes the knowledge space |
-| `ConversationCleared`   | ClearConversation                                                             | sessionId                                  | Log                                        |
-| `QuestionAsked`         | AskQuestion                                                                   | sessionId, question                        | Log; the Answering service                 |
-| `ContextRetrieved`      | AskQuestion, when RAG is enabled and chunks are found                         | sessionId, chunks                          | The prompt for this question only          |
-| `AnswerCompleted`       | The chat model has finished streaming                                         | sessionId, answer                          | Conversation history; log                  |
-| `HistorySummarised`     | A question with the summary policy and more than four messages                | sessionId, summary                         | The prompt for this question only          |
-| `SourceIngested`        | IngestSource                                                                  | knowledgeSpaceId, source, number of chunks | Log; message to the person                 |
+| Event                   | Trigger                                                                       | Payload                                      | Consumers                                                     |
+| ----------------------- | ----------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------- |
+| `UserRegistered`        | RegisterUser                                                                  | userId, username                             | Log                                                           |
+| `SessionCreated`        | CreateSession                                                                 | sessionId, ownerId, knowledgeSpaceId         | Log; clients refresh the session list                         |
+| `KnowledgeSpaceCreated` | A session is created                                                          | knowledgeSpaceId, ownerId, embeddingModel    | Log                                                           |
+| `SessionRenamed`        | First non-empty question in a session with the default name, or RenameSession | sessionId, name                              | Log; session lists show the new name                          |
+| `SessionDeleted`        | DeleteSession                                                                 | sessionId, knowledgeSpaceId                  | Log; Knowledge deletes the knowledge space                    |
+| `KnowledgeSpaceDeleted` | A reaction to `SessionDeleted`                                                | knowledgeSpaceId                             | Knowledge deletes its sources and its vector store collection |
+| `ConversationCleared`   | ClearConversation                                                             | sessionId                                    | Log                                                           |
+| `QuestionAsked`         | AskQuestion                                                                   | sessionId, question                          | Log; the Answering service                                    |
+| `ContextRetrieved`      | AskQuestion, when RAG is enabled and chunks are found                         | sessionId, chunks                            | The prompt for this question only                             |
+| `AnswerCompleted`       | The chat model has finished streaming                                         | sessionId, answer                            | Conversation history; log                                     |
+| `HistorySummarised`     | A question with the summary policy and more than four messages                | sessionId, summary                           | The prompt for this question only                             |
+| `SourceAdded`           | IngestSource, when the document is not a duplicate                            | knowledgeSpaceId, sourceId, kind, name       | Log; document lists show it as being ingested                 |
+| `SourceIngested`        | The chunks of a source are stored                                             | knowledgeSpaceId, sourceId, number of chunks | Log; message to the person; the source is ready               |
+| `SourceIngestionFailed` | No text could be extracted, or loading or storing failed                      | knowledgeSpaceId, sourceId, error            | Log; message to the person; the document can be added again   |
 
-In 0.2.0 there were also `WorkspaceOpened` and `SessionSwitched`. In the target architecture opening a client and
+A duplicate document is not an event: IngestSource is refused, and nothing changes. In 0.2.0 there were also
+`WorkspaceOpened` and `SessionSwitched`. In the target architecture opening a client and
 selecting a session are client actions, not domain events.
 
 ## Answering a Question

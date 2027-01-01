@@ -1,6 +1,6 @@
 # Domain Design — Chatterpy
 
-_Last updated: 2026-12-12_
+_Last updated: 2027-01-01_
 
 ## Overview
 
@@ -150,10 +150,10 @@ frontend, CLI), and every request names its session explicitly
 | ---------------- | ----- |
 | Bounded contexts | 4     |
 | Aggregates       | 3     |
-| Entities         | 4     |
+| Entities         | 5     |
 | Value objects    | 6     |
 | Domain services  | 6     |
-| Domain events    | 11    |
+| Domain events    | 14    |
 
 ## Design Decisions
 
@@ -237,3 +237,4 @@ Where Chatterpy 0.2.0 differed from this model, and the [migration step](../arch
 | 0.6     | 2026-12-12 | Migration step 0.7: Session is the aggregate root in the code, kept by a SessionRepositoryPort; deleting a session deletes its knowledge space                                                                                                                                   |
 | 0.7     | 2026-12-12 | Database design for step 1: Source becomes an entity of the KnowledgeSpace aggregate (decision 14); KnowledgeSpace records vector size and distance function; open question on sources settled; differences table repaired                                                       |
 | 0.8     | 2026-12-12 | Migration step 1: sessions, knowledge spaces and sources persisted; Source is an entity in the code; Embedding value object                                                                                                                                                      |
+| 0.9     | 2027-01-01 | Aligned with requirements 0.9: source status, duplicate and embedding settings in the glossary; a source's ingestion ends once; SourceAdded, SourceIngestionFailed, KnowledgeSpaceDeleted events; clients select the most recent session and share the sessions; 5 entities      |
