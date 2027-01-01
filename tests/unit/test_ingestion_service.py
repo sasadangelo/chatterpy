@@ -6,50 +6,12 @@
 
 import hashlib
 
-from chatterpy.knowledge.application.ingestion_service import IngestionService
-from chatterpy.knowledge.application.retrieval_service import RetrievalService
-from chatterpy.knowledge.domain.knowledge_space import Embedding, KnowledgeSpace
+from chatterpy.knowledge.domain.knowledge_space import Embedding
 from chatterpy.knowledge.domain.source import SourceKind, SourceStatus
-from tests.unit.fakes import (
-    EMBEDDING,
-    FakeLoader,
-    InMemoryKnowledgeSpaceRepository,
-    InMemorySourceRepository,
-    InMemoryVectorStore,
-    WordSplitter,
-)
+from tests.unit.fakes import KS_ID, Ingestion, InMemoryVectorStore
 
-KS_ID = "123e4567-e89b-12d3-a456-426614174000"
 COLLECTION = "ks_123e4567_e89b_12d3_a456_426614174000"
 ROME = "https://en.wikipedia.org/wiki/Rome"
-
-
-class Ingestion:
-    """An IngestionService on fakes, with one knowledge space."""
-
-    def __init__(
-        self,
-        enabled: bool = True,
-        pdf_text: str = "pdf text",
-        wiki_text: str = "wiki page",
-        store: InMemoryVectorStore | None = None,
-        embedding: Embedding = EMBEDDING,
-    ) -> None:
-        self.store = store or InMemoryVectorStore()
-        self.spaces = InMemoryKnowledgeSpaceRepository()
-        self.sources = InMemorySourceRepository(self.spaces)
-        self.spaces.sources = self.sources
-        self.retrieval = RetrievalService(
-            enabled=enabled, embedding=embedding, knowledge_spaces=self.spaces, vector_store=self.store, top_k_chunks=10
-        )
-        self.spaces.add(KnowledgeSpace(knowledge_space_id=KS_ID, embedding=EMBEDDING))
-        self.pdf, self.wiki = FakeLoader(pdf_text), FakeLoader(wiki_text)
-        self.service = IngestionService(
-            loaders={SourceKind.PDF: self.pdf, SourceKind.WIKIPEDIA: self.wiki},
-            text_splitter=WordSplitter(),
-            knowledge_spaces=self.retrieval,
-            sources=self.sources,
-        )
 
 
 def test_pdf_is_loaded_from_its_content_split_stored_and_recorded_as_ready() -> None:

@@ -105,6 +105,9 @@ You can provide one or more PDF file or Wikipedia page. You can also provide a f
 a document of its own. A document already in the session is reported and skipped. `/sources` in the text mode, or the
 sidebar of the GUI, lists the documents of a session.
 
+You do not need DataWaeve to add documents while you chat: in the text mode, `/add <path or URL>` adds a PDF file, every
+PDF file of a folder or a Wikipedia page to the current session; the GUI does it from its sidebar.
+
 ## Video Demo
 
 This is the ChatterPy video demo.

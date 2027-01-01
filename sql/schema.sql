@@ -2,7 +2,7 @@
 -- Schema: Chatterpy
 -- Engine: SQLite 3 (portable to PostgreSQL: see docs/db-design.md)
 -- Created: 2026-12-12
--- Last modified: 2026-12-12
+-- Last modified: 2027-01-01
 -- =============================================================================
 -- Two bounded contexts share this database, with no foreign key between them:
 --   Conversation: sessions, messages
@@ -18,11 +18,11 @@ PRAGMA foreign_keys = ON;
 -- -----------------------------------------------------------------------------
 
 -- sessions: one conversation thread, root of the Session aggregate
--- Last modified: 2026-12-12
+-- Last modified: 2027-01-01
 CREATE TABLE IF NOT EXISTS sessions (
     id                  INTEGER PRIMARY KEY,
     public_id           VARCHAR(36)  NOT NULL,
-    name                VARCHAR(43)  NOT NULL DEFAULT 'Nuova chat',
+    name                VARCHAR(43)  NOT NULL DEFAULT 'New chat',
     knowledge_space_id  VARCHAR(36)  NOT NULL,  -- knowledge_spaces.public_id, another context: no FK
     created_at          TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at          TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,

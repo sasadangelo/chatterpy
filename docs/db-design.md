@@ -1,6 +1,6 @@
 # Database Design — Chatterpy
 
-_Last updated: 2026-12-12_
+_Last updated: 2027-01-01_
 
 ## Overview
 
@@ -80,7 +80,7 @@ application. Timestamps are UTC.
 | ------------------ | ----------- | -------- | ----------------- | ----------------- | --------------------------------------------- |
 | id                 | INTEGER     | No       | auto              | PK                |                                               |
 | public_id          | VARCHAR(36) | No       |                   | UNIQUE            | The session ID of the domain                  |
-| name               | VARCHAR(43) | No       | 'Nuova chat'      | CHECK length 1–43 | 40 characters + "..." (`Session.NAME_LENGTH`) |
+| name               | VARCHAR(43) | No       | 'New chat'        | CHECK length 1–43 | 40 characters + "..." (`Session.NAME_LENGTH`) |
 | knowledge_space_id | VARCHAR(36) | No       |                   | UNIQUE            | `knowledge_spaces.public_id`; no FK           |
 | created_at         | TIMESTAMP   | No       | CURRENT_TIMESTAMP |                   |                                               |
 | updated_at         | TIMESTAMP   | No       | CURRENT_TIMESTAMP |                   | Changes on rename and on every new message    |
@@ -161,6 +161,13 @@ IDENTITY`, `VARCHAR(36)` → `UUID`, `TIMESTAMP` → `TIMESTAMPTZ`, `metadata_js
     `knowledge/adapters/sqlalchemy_models.py` each have their own declarative base, so a foreign key across contexts
     cannot be declared. The Alembic migrations in `src/chatterpy/migrations/` cover both, and the composition root
     runs them at start.
+11. **Migrations run with foreign keys off on SQLite.** SQLite changes most things of a table by copying it and dropping
+    the old one, and with foreign keys on the drop deletes the rows that refer to it: changing `sessions` would delete
+    every message. `core/database.py` → `schema_change` turns them off before the transaction of the migrations, where
+    SQLite still accepts it, and on again after it.
+12. **The default name is also the mark of an unnamed session.** A session takes its name from its first message only
+    while it has the default one, so a new default needs a data migration: revision 0002 renames the sessions still
+    called "Nuova chat" to "New chat".
 
 ## Normalisation Notes
 
@@ -185,7 +192,8 @@ Sessions are listed by `created_at` without an index: a user has tens of session
 
 ## Change Log
 
-| Version | Date       | Change                                                                                                  |
-| ------- | ---------- | ------------------------------------------------------------------------------------------------------- |
-| 0.1     | 2026-12-12 | Initial design for migration step 1: sessions, messages, knowledge spaces, sources                      |
-| 0.2     | 2026-12-12 | Implemented: SQLAlchemy models and repository adapters per context, Alembic revision 0001 (decision 10) |
+| Version | Date       | Change                                                                                                                                 |
+| ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.1     | 2026-12-12 | Initial design for migration step 1: sessions, messages, knowledge spaces, sources                                                     |
+| 0.2     | 2026-12-12 | Implemented: SQLAlchemy models and repository adapters per context, Alembic revision 0001 (decision 10)                                |
+| 0.3     | 2027-01-01 | Default of `sessions.name` is "New chat", with Alembic revision 0002 (decision 12); migrations run with foreign keys off (decision 11) |

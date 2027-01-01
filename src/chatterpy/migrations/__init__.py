@@ -17,6 +17,7 @@ from alembic.config import Config
 from sqlalchemy import Engine, MetaData
 
 from chatterpy.conversation.adapters.sqlalchemy_models import ConversationBase
+from chatterpy.core.database import schema_change
 from chatterpy.knowledge.adapters.sqlalchemy_models import KnowledgeBase
 
 # The tables of every context that shares the database
@@ -35,6 +36,6 @@ def alembic_config() -> Config:
 def upgrade(engine: Engine) -> None:
     """Bring a database to the latest schema; an empty database gets every table."""
     config: Config = alembic_config()
-    with engine.begin() as connection:
+    with schema_change(engine) as connection:
         config.attributes["connection"] = connection
         command.upgrade(config, "head")

@@ -6,12 +6,15 @@
 
 from collections.abc import Iterator
 
+from chatterpy.knowledge.application.ingestion_service import IngestionService
+from chatterpy.knowledge.application.retrieval_service import RetrievalService
 from chatterpy.knowledge.domain.knowledge_space import Embedding, KnowledgeSpace
 from chatterpy.knowledge.domain.scored_chunk import ScoredChunk
-from chatterpy.knowledge.domain.source import Source, SourceStatus
+from chatterpy.knowledge.domain.source import Source, SourceKind, SourceStatus
 from chatterpy.knowledge.ports.source_repository import DuplicateSourceError, UnknownKnowledgeSpaceError
 from chatterpy.model_gateway.ports.chat_model import ChatMessage, ChatRole
 
+KS_ID = "123e4567-e89b-12d3-a456-426614174000"
 EMBEDDING = Embedding(provider="ollama", model="m", vector_size=768, distance_function="Cosine")
 
 
@@ -149,3 +152,31 @@ class WordSplitter:
 
     def split(self, text: str) -> list[str]:
         return text.split()
+
+
+class Ingestion:
+    """An IngestionService on fakes, with one knowledge space."""
+
+    def __init__(
+        self,
+        enabled: bool = True,
+        pdf_text: str = "pdf text",
+        wiki_text: str = "wiki page",
+        store: InMemoryVectorStore | None = None,
+        embedding: Embedding = EMBEDDING,
+    ) -> None:
+        self.store = store or InMemoryVectorStore()
+        self.spaces = InMemoryKnowledgeSpaceRepository()
+        self.sources = InMemorySourceRepository(self.spaces)
+        self.spaces.sources = self.sources
+        self.retrieval = RetrievalService(
+            enabled=enabled, embedding=embedding, knowledge_spaces=self.spaces, vector_store=self.store, top_k_chunks=10
+        )
+        self.spaces.add(KnowledgeSpace(knowledge_space_id=KS_ID, embedding=EMBEDDING))
+        self.pdf, self.wiki = FakeLoader(pdf_text), FakeLoader(wiki_text)
+        self.service = IngestionService(
+            loaders={SourceKind.PDF: self.pdf, SourceKind.WIKIPEDIA: self.wiki},
+            text_splitter=WordSplitter(),
+            knowledge_spaces=self.retrieval,
+            sources=self.sources,
+        )

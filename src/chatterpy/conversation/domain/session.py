@@ -18,7 +18,7 @@ class Session:
     the same ID, so it is referred to by ID only.
     """
 
-    DEFAULT_NAME = "Nuova chat"
+    DEFAULT_NAME = "New chat"
     NAME_LENGTH = 40
 
     def __init__(

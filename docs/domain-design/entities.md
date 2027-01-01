@@ -20,7 +20,7 @@ Package `conversation/`: sessions, their history, and how a question becomes an 
 - **Natural key:** none; identified by its ID.
 - **Attributes:** id — UUID; ownerId — the owner's ID; name — text; knowledgeSpaceId — the ID of its knowledge space
   (same value as id); conversation — its Conversation; createdAt.
-- **Name rule:** default "Nuova chat". `nameFromFirstMessage` sets it from the first non-empty message: whitespace
+- **Name rule:** default "New chat", in the language of the interface. `nameFromFirstMessage` sets it from the first non-empty message: whitespace
   collapsed, cut at 40 characters plus "..." when shortened, trailing punctuation removed. `rename` sets it explicitly.
 - **Lifecycle:** created by its owner, together with its knowledge space; named once from the first message, or renamed
   by its owner; deleted by its owner, which also deletes its knowledge space.

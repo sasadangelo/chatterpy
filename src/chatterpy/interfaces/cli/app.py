@@ -6,6 +6,7 @@ from chatterpy.bootstrap import ChatServices, build_chat_services, load_app_sett
 from chatterpy.conversation.application.session_service import SessionService
 from chatterpy.conversation.domain.session import Session
 from chatterpy.core import AppSettings, LoggerManager
+from chatterpy.interfaces.cli.add_documents import add_documents
 from chatterpy.knowledge.domain.source import Source, SourceStatus
 
 # Load .env and the configuration file
@@ -51,6 +52,7 @@ print("  /delete    - Delete a session")
 print("  /list      - List all sessions")
 print("  /switch    - Switch to a different session")
 print("  /clear     - Clear current conversation")
+print("  /add       - Add documents to the current session: /add <PDF file, folder or Wikipedia URL>")
 print("  /sources   - List the documents of the current session")
 print("  quit       - Exit the application")
 print("\nStart the conversation (Type 'quit' or press 'CTRL-D' to exit)")
@@ -79,7 +81,7 @@ def print_sources() -> None:
             detail = "being ingested"
         print(f"  {source.name} ({source.kind.value}, {detail})")
     if not sources:
-        print("  none: add PDFs or Wikipedia pages with DataWaeve, or from the GUI")
+        print("  none: add a PDF file, a folder of PDF files or a Wikipedia page with /add")
     print()
 
 
@@ -102,12 +104,13 @@ def choose_session(prompt: str) -> Session | None:
 
 def handle_command(command: str) -> None:
     """
-    Handle CLI commands for session management.
+    Handle CLI commands for session and document management.
 
     Args:
         command: The command string starting with '/'
     """
     cmd: str = command.lower().strip()
+    name, *argument = command.split(maxsplit=1)  # only /add has an argument, whose letter case matters
 
     if cmd == "/new":
         Selection.session_id = session_service.create_session().id
@@ -137,6 +140,11 @@ def handle_command(command: str) -> None:
                 if session.id == Selection.session_id:
                     print(f"✓ Switched to session: {Selection.ensure()}")
 
+    elif name.lower() == "/add":
+        location: str = argument[0] if argument else ""
+        for success, message in add_documents(services.knowledge, Selection.session_id, location):
+            print(f"{'✓' if success else '✗'} {message}")
+
     elif cmd == "/sources":
         print_sources()
 
@@ -147,7 +155,7 @@ def handle_command(command: str) -> None:
 
     else:
         print(f"✗ Unknown command: {command}")
-        print("Available commands: /new, /delete, /list, /switch, /clear, /sources")
+        print("Available commands: /new, /delete, /list, /switch, /clear, /add, /sources")
 
 
 # This is the main entry point of the ChatterPy command-line interface.

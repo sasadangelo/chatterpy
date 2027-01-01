@@ -19,7 +19,7 @@ def make_session() -> Session:
 def test_new_session_has_default_name_and_uuid() -> None:
     session = make_session()
 
-    assert session.name == "Nuova chat"
+    assert session.name == "New chat"
     assert uuid.UUID(session.id)
 
 
@@ -54,7 +54,7 @@ def test_blank_message_keeps_the_default_name() -> None:
 
     session.name_from_first_message(" \n\t ")
 
-    assert session.name == "Nuova chat"
+    assert session.name == "New chat"
 
 
 def test_only_the_first_message_names_the_session() -> None:
@@ -97,7 +97,7 @@ def test_empty_rename_is_refused() -> None:
     with pytest.raises(ValueError):
         session.rename(" \t ")
 
-    assert session.name == "Nuova chat"
+    assert session.name == "New chat"
 
 
 def test_knowledge_space_has_the_session_id() -> None:
