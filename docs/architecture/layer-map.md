@@ -36,7 +36,8 @@ chatterpy/
 │   ├── migrations/                    # Alembic migrations of every context's tables, run at start
 │   └── bootstrap.py                   # composition root (ADR-005)
 ├── clients/
-│   └── cli/                           # DataWaeve, HTTP client of the RAG API
+│   ├── cli/                           # DataWaeve, HTTP client of the RAG API
+│   └── web/                           # web client (React), here until it moves to its own repository
 ├── tests/
 │   ├── unit/                          # domain and application services with fakes
 │   ├── integration/                   # adapters against real SQLite, Qdrant, Ollama
@@ -44,7 +45,8 @@ chatterpy/
 └── config.yaml                        # application defaults
 ```
 
-The chat clients are not in this repository: the `golem` CLI and the web client are shared with Golem
+The `golem` CLI is not in this repository; the web client starts in `clients/web/` and moves to its own repository
+when Golem uses it. Both are shared with Golem
 ([ADR-013](decisions.md#adr-013--the-chat-api-follows-golems-conversation-contract)).
 
 ## Layer Responsibilities

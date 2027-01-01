@@ -280,7 +280,8 @@ Chatterpy module, and registers and logs in a user.
 
 ## Step 5 — Web client shared with Golem; Streamlit removed (Lesson 18)
 
-- A ChatGPT-style web client in its own repository, used by Chatterpy and Golem through the same contract (ADR-013):
+- A ChatGPT-style web client, used by Chatterpy and Golem through the same contract (ADR-013). It starts in
+  `clients/web/` of this repository and moves to its own repository later, when Golem uses it:
   conversation sidebar, chat area with streaming, composer, settings panel and knowledge management page, in React,
   Vite and TypeScript ([tech stack](tech-stack.md)). It shows Golem's richer events (tools, skills, tasks) when it
   talks to Golem, and only messages when it talks to Chatterpy.
@@ -366,3 +367,4 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | 1.4     | 2027-01-01 | Step 1 released as 0.5.0 (lesson 13); the tokenizer is loaded at the first import and cached in `~/.chatterpy/tiktoken`                                          |
 | 1.5     | 2027-01-01 | Step 2: relevance threshold for retrieval done (`rag.min_relevance_score`, first half of known limitation 12)                                                    |
 | 1.6     | 2027-01-01 | Step 4 split into lesson 16 (registered users) and lesson 17 (authorization and tenancy); step 6 is not a lesson: it happens in the Golem project                |
+| 1.7     | 2027-01-01 | Step 5: the web client starts in `clients/web/` of this repository and moves to its own repository later                                                         |

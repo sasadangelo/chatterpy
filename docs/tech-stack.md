@@ -1,6 +1,6 @@
 # Technology Stack — Chatterpy
 
-_Last updated: 2026-12-07_
+_Last updated: 2027-01-01_
 
 ## Overview
 
@@ -45,16 +45,16 @@ when its migration step adds it.
 
 ### Clients
 
-| Component              | Choice                    | Version | Step | Rationale                                                                                                                                                                                              |
-| ---------------------- | ------------------------- | ------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| CLI framework          | Typer                     | 0.x     | 3    | Type-annotated commands for DataWaeve when it becomes an API client; replaces `argparse`. The chat CLI is replaced by the `golem` CLI (ADR-013).                                                       |
-| HTTP client            | httpx                     | 0.28    | 3    | Synchronous client for the RAG API. The same httpx is used by FastAPI's `TestClient`.                                                                                                                  |
-| Web frontend           | React + Vite + TypeScript | —       | 5    | In its own repository, shared with Golem (ADR-013). A static single-page app is all the ChatGPT-style UI needs; the backend is already FastAPI, so server-side rendering (Next.js) would duplicate it. |
-| UI components, styling | shadcn/ui + Tailwind CSS  | —       | 5    | Accessible components copied into the project, not a runtime dependency; quick to build the sidebar, chat area, composer and settings panel.                                                           |
-| Server state           | TanStack Query            | —       | 5    | Caching and refreshing of sessions, messages and source status (polling of ingestion jobs).                                                                                                            |
-| Answer streaming       | Browser WebSocket API     | —       | 5    | Golem's chat contract streams over a WebSocket (ADR-013); browsers support it natively, no library needed.                                                                                             |
-| Markdown rendering     | react-markdown            | —       | 5    | Model answers are Markdown (lists, code blocks).                                                                                                                                                       |
-| Frontend package mgr   | npm                       | —       | 5    | Ships with Node; nothing in the project needs pnpm workspaces.                                                                                                                                         |
+| Component              | Choice                    | Version | Step | Rationale                                                                                                                                                                                                                                               |
+| ---------------------- | ------------------------- | ------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CLI framework          | Typer                     | 0.x     | 3    | Type-annotated commands for DataWaeve when it becomes an API client; replaces `argparse`. The chat CLI is replaced by the `golem` CLI (ADR-013).                                                                                                        |
+| HTTP client            | httpx                     | 0.28    | 3    | Synchronous client for the RAG API. The same httpx is used by FastAPI's `TestClient`.                                                                                                                                                                   |
+| Web frontend           | React + Vite + TypeScript | —       | 5    | In `clients/web/` of this repository first, then in its own repository, shared with Golem (ADR-013). A static single-page app is all the ChatGPT-style UI needs; the backend is already FastAPI, so server-side rendering (Next.js) would duplicate it. |
+| UI components, styling | shadcn/ui + Tailwind CSS  | —       | 5    | Accessible components copied into the project, not a runtime dependency; quick to build the sidebar, chat area, composer and settings panel.                                                                                                            |
+| Server state           | TanStack Query            | —       | 5    | Caching and refreshing of sessions, messages and source status (polling of ingestion jobs).                                                                                                                                                             |
+| Answer streaming       | Browser WebSocket API     | —       | 5    | Golem's chat contract streams over a WebSocket (ADR-013); browsers support it natively, no library needed.                                                                                                                                              |
+| Markdown rendering     | react-markdown            | —       | 5    | Model answers are Markdown (lists, code blocks).                                                                                                                                                                                                        |
+| Frontend package mgr   | npm                       | —       | 5    | Ships with Node; nothing in the project needs pnpm workspaces.                                                                                                                                                                                          |
 
 ### Quality and delivery
 
@@ -111,7 +111,8 @@ when its migration step adds it.
 
 ## Change Log
 
-| Version | Date       | Change                                                             |
-| ------- | ---------- | ------------------------------------------------------------------ |
-| 0.1     | 2026-12-07 | Initial stack decision                                             |
-| 0.2     | 2026-12-07 | WebSocket instead of SSE; chat clients shared with Golem (ADR-013) |
+| Version | Date       | Change                                                                              |
+| ------- | ---------- | ----------------------------------------------------------------------------------- |
+| 0.1     | 2026-12-07 | Initial stack decision                                                              |
+| 0.2     | 2026-12-07 | WebSocket instead of SSE; chat clients shared with Golem (ADR-013)                  |
+| 0.3     | 2027-01-01 | The web frontend starts in `clients/web/` of this repository, then moves to its own |
