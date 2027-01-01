@@ -53,12 +53,21 @@ Each decision records the context, the choice and its consequences. Status is **
 
 ## ADR-006 — Chat models are created per session settings
 
+**Status:** Implemented in migration step 2.
+
 - **Context:** the roadmap adds per-session provider, model, temperature and system prompt, with `config.yaml` as
   defaults.
-- **Decision:** the Model Gateway exposes a `ChatModelFactoryPort` that returns a chat model for given model settings.
-  Conversation resolves the session's settings (session values over application defaults) and asks the factory.
-  Instances can be cached by settings.
-- **Consequences:** changing a session's model needs no restart. The single global chat model of today disappears.
+- **Decision:** the Model Gateway exposes a `ChatModelFactoryPort` that returns a chat model for a provider, a model name
+  and a temperature. Each session has its own settings, a copy of the application defaults, and asks the factory for its
+  model at every question. The models are created when first used and cached by those three values.
+  - The available models are described in `config.yaml`: `protocol` is the default one, the optional `models` list adds
+    others, each with its URL, parameters and context size. A session stores only the provider and the name, so an
+    address or a limit has one place, and a wrong name cannot be chosen.
+  - A model that is no longer described, or cannot be set up (a missing API key), raises `ModelUnavailableError`, which
+    the interfaces show with the invitation to choose another one.
+- **Consequences:** changing a session's model needs no restart. The single global chat model disappears. Adding a model
+  means editing the file and restarting. Only the default model is created at start, so a mistake in another one shows
+  when a session chooses it.
 
 ## ADR-007 — The domain has its own message type; LangChain stays in adapters
 

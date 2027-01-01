@@ -8,8 +8,8 @@ The schema persists what migration step 1 needs to survive a restart: the Sessio
 messages) from the Conversation context, and the KnowledgeSpace aggregate (knowledge spaces and their sources) from
 the Knowledge context. Document chunks and their embeddings stay in the vector store (Qdrant); the database holds only
 their metadata. One SQLite file holds both contexts now, through SQLAlchemy 2 (sync) and Alembic; PostgreSQL replaces
-it later with the same schema. Users and ownership (step 4) and per-session settings (step 2) are added by later
-Alembic migrations. The DDL is in [`sql/schema.sql`](../sql/schema.sql).
+it later with the same schema. Each session also stores its settings (step 2). Users and ownership (step 4) are added by
+later Alembic migrations. The DDL is in [`sql/schema.sql`](../sql/schema.sql).
 
 ## Logical Model
 
@@ -23,6 +23,11 @@ erDiagram
         uuid public_id
         string name
         uuid knowledge_space_id
+        string provider
+        string model
+        float temperature
+        text system_message
+        bool rag_enabled
     }
     MESSAGE {
         string role
@@ -55,7 +60,7 @@ separate databases or services (roadmap step 6) without breaking a foreign key.
 
 | Entity         | Context      | Description                                                                          | Key Attributes                                        |
 | -------------- | ------------ | ------------------------------------------------------------------------------------ | ----------------------------------------------------- |
-| Session        | Conversation | One conversation thread; root of the Session aggregate                               | public_id, name, knowledge_space_id                   |
+| Session        | Conversation | One conversation thread; root of the Session aggregate                               | public_id, name, knowledge_space_id, settings         |
 | Message        | Conversation | A question or an answer of a session; immutable once written                         | role, content, metadata                               |
 | KnowledgeSpace | Knowledge    | The documents of one session; root of the KnowledgeSpace aggregate                   | public_id, vector_collection_name, embedding settings |
 | Source         | Knowledge    | A document ingested into a knowledge space, with its ingestion status and its chunks | public_id, kind, location, content_hash, status       |
@@ -76,14 +81,19 @@ application. Timestamps are UTC.
 
 ### sessions
 
-| Column             | Type        | Nullable | Default           | Constraints       | Notes                                         |
-| ------------------ | ----------- | -------- | ----------------- | ----------------- | --------------------------------------------- |
-| id                 | INTEGER     | No       | auto              | PK                |                                               |
-| public_id          | VARCHAR(36) | No       |                   | UNIQUE            | The session ID of the domain                  |
-| name               | VARCHAR(43) | No       | 'New chat'        | CHECK length 1–43 | 40 characters + "..." (`Session.NAME_LENGTH`) |
-| knowledge_space_id | VARCHAR(36) | No       |                   | UNIQUE            | `knowledge_spaces.public_id`; no FK           |
-| created_at         | TIMESTAMP   | No       | CURRENT_TIMESTAMP |                   |                                               |
-| updated_at         | TIMESTAMP   | No       | CURRENT_TIMESTAMP |                   | Changes on rename and on every new message    |
+| Column             | Type         | Nullable | Default           | Constraints                | Notes                                                         |
+| ------------------ | ------------ | -------- | ----------------- | -------------------------- | ------------------------------------------------------------- |
+| id                 | INTEGER      | No       | auto              | PK                         |                                                               |
+| public_id          | VARCHAR(36)  | No       |                   | UNIQUE                     | The session ID of the domain                                  |
+| name               | VARCHAR(43)  | No       | 'New chat'        | CHECK length 1–43          | 40 characters + "..." (`Session.NAME_LENGTH`)                 |
+| knowledge_space_id | VARCHAR(36)  | No       |                   | UNIQUE                     | `knowledge_spaces.public_id`; no FK                           |
+| provider           | VARCHAR(32)  | Yes      | NULL              | CHECK all settings or none | `SessionSettings`: e.g. `ollama`                              |
+| model              | VARCHAR(128) | Yes      | NULL              | (same CHECK)               | e.g. `llama3.1:latest`                                        |
+| temperature        | FLOAT        | Yes      | NULL              | (same CHECK)               | NULL with a model: the provider's default                     |
+| system_message     | TEXT         | Yes      | NULL              | (same CHECK)               |                                                               |
+| rag_enabled        | BOOLEAN      | Yes      | NULL              | (same CHECK)               |                                                               |
+| created_at         | TIMESTAMP    | No       | CURRENT_TIMESTAMP |                            |                                                               |
+| updated_at         | TIMESTAMP    | No       | CURRENT_TIMESTAMP |                            | Changes on rename, on every new message and with the settings |
 
 ### messages
 
@@ -156,7 +166,7 @@ application. Timestamps are UTC.
 IDENTITY`, `VARCHAR(36)` → `UUID`, `TIMESTAMP` → `TIMESTAMPTZ`, `metadata_json TEXT` → `JSONB`. Partial indexes and
    named CHECK constraints work in both.
 9. **Later columns arrive by migration.** `owner_id` on sessions and knowledge spaces (step 4, with the `users`
-   table) and the session settings (step 2) are added by Alembic migrations, not designed now.
+   table) is added by an Alembic migration, not designed now.
 10. **Each context declares its own tables.** `conversation/adapters/sqlalchemy_models.py` and
     `knowledge/adapters/sqlalchemy_models.py` each have their own declarative base, so a foreign key across contexts
     cannot be declared. The Alembic migrations in `src/chatterpy/migrations/` cover both, and the composition root
@@ -168,6 +178,14 @@ IDENTITY`, `VARCHAR(36)` → `UUID`, `TIMESTAMP` → `TIMESTAMPTZ`, `metadata_js
 12. **The default name is also the mark of an unnamed session.** A session takes its name from its first message only
     while it has the default one, so a new default needs a data migration: revision 0002 renames the sessions still
     called "Nuova chat" to "New chat".
+13. **The settings of a session are columns of `sessions`, all stored or all NULL.** They are a value object of the
+    Session, one to one with it, so they need no table. Revision 0003 adds them without a value, because a migration does
+    not read `config.yaml`: a session with no settings stored gets the defaults of the file each time it is loaded. The
+    first change of one of them stores all five; until then, saving the session leaves them NULL. Only `temperature` can
+    be NULL among stored settings, and it means the provider's default. `ck_sessions_settings` enforces the rule.
+14. **A session stores the name of its model, not its URL and parameters.** Those stay in `config.yaml` (`protocol` and
+    `models`), so a server can move without touching the database. There is no foreign key or CHECK on the name: a model
+    can leave the file, and the session then asks for another one.
 
 ## Normalisation Notes
 
@@ -197,3 +215,4 @@ Sessions are listed by `created_at` without an index: a user has tens of session
 | 0.1     | 2026-12-12 | Initial design for migration step 1: sessions, messages, knowledge spaces, sources                                                     |
 | 0.2     | 2026-12-12 | Implemented: SQLAlchemy models and repository adapters per context, Alembic revision 0001 (decision 10)                                |
 | 0.3     | 2027-01-01 | Default of `sessions.name` is "New chat", with Alembic revision 0002 (decision 12); migrations run with foreign keys off (decision 11) |
+| 0.4     | 2027-01-01 | Settings of each session in `sessions`, with Alembic revision 0003 (decisions 13 and 14)                                               |

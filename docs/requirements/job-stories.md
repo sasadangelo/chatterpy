@@ -216,13 +216,45 @@ them, **so that** I get answers about my material and not only the model's gener
   context (known limitation 12 says where the score falls short).
 - **Given** two sessions where only the first has a document, **When** I ask the same question about it in each,
   **Then** only the first session's answer can use that document.
-- **Given** RAG is enabled and the session has no documents, or RAG is disabled, **When** I ask a question, **Then**
-  the model answers without any retrieved context.
+- **Given** RAG is enabled and the session has no documents, or RAG is disabled, for every session or for this one
+  (JS-027), **When** I ask a question, **Then** the model answers without any retrieved context.
 - **Given** retrieved context, **When** I look at the conversation in the GUI, **Then** the context itself is not
   shown; only my question and the answer are.
 - **Given** a session whose documents were embedded with another model than the configured one, **When** I ask a
   question, **Then** the model answers without retrieved context, and adding documents to that session is refused
   with a message that names both models.
+
+### JS-027 — Give a session its own model and behaviour (CLI)
+
+**When** one conversation needs another model, other instructions or no documents, **I want to** change the settings of its
+session, **so that** my other conversations stay as they are.
+
+**Acceptance criteria:**
+
+- **Given** a new session, **When** I run `/settings`, **Then** I see its model, provider, temperature, system message and
+  whether it uses its documents: the defaults of `config.yaml`.
+- **Given** several models in `config.yaml`, **When** I run `/model` and enter the number of one, **Then** the session's
+  next answers and summaries are written by that model, at the temperature configured for it.
+- **Given** two sessions with two different models, **When** I ask a question in each in the same run, **Then** each is
+  answered by its own model.
+- **Given** a session, **When** I run `/temperature`, `/system` or `/rag` with a value, **Then** it applies from the next
+  question, and the other sessions do not change.
+- **Given** a session with documents, **When** I run `/rag off`, **Then** its documents stay and more can be added, but
+  its answers do not use them until I run `/rag on`.
+- **Given** changed settings, **When** I close and reopen Chatterpy, or the defaults of `config.yaml` change, **Then** the
+  session still has its own settings.
+- **Given** a session whose model is no longer in `config.yaml`, **When** I ask a question, **Then** I see a message that
+  names the model and asks to choose another one, the question is not added to the history, and the chat goes on.
+- **Given** a wrong value (a model number out of range, a temperature that is not between 0 and 2, no instructions, a model
+  that cannot be set up, for example without its API key), **When** I enter it, **Then** I see what is wrong and the
+  settings do not change.
+
+**Edge cases / notes:**
+
+- A session created before migration step 2 has no settings of its own: it follows the defaults of `config.yaml` until
+  one of its settings is changed, and then keeps all of them.
+- With RAG disabled in `config.yaml` no session uses documents; `/settings` and `/rag on` say so (JS-020).
+- The GUI uses the settings of each session, but cannot change them yet.
 
 ### JS-012 — Leave the CLI
 
@@ -292,7 +324,7 @@ pick the interface that fits the moment.
 - **Given** two browser tabs open on the GUI, or the GUI and the CLI, **When** I use them, **Then** they show the same
   sessions, and each one has its own current session.
 
-### JS-014 — Choose the model and its provider
+### JS-014 — Choose the models and their providers
 
 **When** I want to use a different model or provider, **I want to** set it in the configuration file, **so that** I
 can switch without changing code.
@@ -300,11 +332,20 @@ can switch without changing code.
 **Acceptance criteria:**
 
 - **Given** `config.yaml`, **When** I set the protocol to `ollama`, `openai` or `watsonx` with its API URL and model
-  name, **Then** at the next start the chatbot answers with that model.
+  name, **Then** from the next start new sessions answer with that model.
+- **Given** the optional `models` list, **When** I add models to it, each with its provider, URL and parameters, **Then** a
+  session can choose any of them, or the one of the protocol (JS-027); without the list, there is only the latter.
+- **Given** the same provider and model name twice in `models`, **When** I start the chatbot, **Then** it refuses to start
+  with a configuration error.
 - **Given** the `openai` protocol, **When** I set the URL of any OpenAI-compatible server, **Then** the chatbot uses
   that server.
 - **Given** an unsupported protocol name, **When** I start the chatbot, **Then** it refuses to start with a
   configuration error.
+
+**Edge cases / notes:**
+
+- The sessions that already have their settings keep their model when the protocol changes. If that model is then
+  neither the protocol's nor in `models`, they ask to choose another one (JS-027).
 
 ### JS-015 — Tune how the model generates text
 
@@ -317,6 +358,8 @@ in the configuration, **so that** I control the model's output.
   **Then** the chatbot passes them to the provider, translated into the provider's own parameter names where they
   differ.
 - **Given** a parameter left out, **When** the chatbot starts, **Then** the provider's default is used.
+- **Given** a temperature in `config.yaml`, **When** a session starts to use that model, **Then** it takes that temperature,
+  which can then be changed for the session (JS-027).
 
 ### JS-016 — Choose how much conversation the model remembers
 
@@ -338,12 +381,12 @@ sees against the size of the prompt.
 ### JS-017 — Set the assistant's instructions
 
 **When** I want the assistant to behave in a certain way, **I want to** write its system message in the
-configuration, **so that** every session follows the same instructions.
+configuration, **so that** every new session starts with the same instructions.
 
 **Acceptance criteria:**
 
-- **Given** a system message in `config.yaml`, **When** any session sends a question, **Then** that message is the
-  first instruction the model receives.
+- **Given** a system message in `config.yaml`, **When** a new session sends a question, **Then** that message is the first
+  instruction the model receives, unless the session was given another one (JS-027).
 - **Given** I clear a conversation, **When** I ask the next question, **Then** the system message still applies.
 
 ### JS-018 — Import PDF files into a session from the command line
@@ -400,7 +443,9 @@ off, **so that** I control the quality of the context given to the model.
 
 - **Given** a configuration without `rag.enabled`, **When** the chatbot runs, **Then** RAG is enabled.
 - **Given** `rag.enabled: false`, **When** the chatbot runs, **Then** no retrieval happens and no document can be added
-  from the CLI, the GUI or with DataWaeve.
+  from the CLI, the GUI or with DataWaeve, whatever the settings of each session.
+- **Given** `rag.enabled: true`, **When** a session turns RAG off for itself (JS-027), **Then** its documents can still be
+  added, but its answers do not use them.
 - **Given** RAG settings, **When** documents are ingested, **Then** they are split into chunks of the configured size
   and overlap, and embedded with the configured embedding model.
 - **Given** RAG settings, **When** a question is asked, **Then** at most the configured number of chunks is retrieved,

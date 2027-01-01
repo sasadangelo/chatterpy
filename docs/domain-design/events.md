@@ -6,22 +6,23 @@ Chatterpy has no event mechanism yet. These events are the facts the domain prod
 change, saved in the database since roadmap step 1, and for most as a log line. They are the natural hook for the
 reactions between aggregates, such as deleting a knowledge space when its session is deleted.
 
-| Event                   | Trigger                                                                       | Payload                                      | Consumers                                                     |
-| ----------------------- | ----------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------- |
-| `UserRegistered`        | RegisterUser                                                                  | userId, username                             | Log                                                           |
-| `SessionCreated`        | CreateSession                                                                 | sessionId, ownerId, knowledgeSpaceId         | Log; clients refresh the session list                         |
-| `KnowledgeSpaceCreated` | A session is created                                                          | knowledgeSpaceId, ownerId, embeddingModel    | Log                                                           |
-| `SessionRenamed`        | First non-empty question in a session with the default name, or RenameSession | sessionId, name                              | Log; session lists show the new name                          |
-| `SessionDeleted`        | DeleteSession                                                                 | sessionId, knowledgeSpaceId                  | Log; Knowledge deletes the knowledge space                    |
-| `KnowledgeSpaceDeleted` | A reaction to `SessionDeleted`                                                | knowledgeSpaceId                             | Knowledge deletes its sources and its vector store collection |
-| `ConversationCleared`   | ClearConversation                                                             | sessionId                                    | Log                                                           |
-| `QuestionAsked`         | AskQuestion                                                                   | sessionId, question                          | Log; the Answering service                                    |
-| `ContextRetrieved`      | AskQuestion, when RAG is enabled and relevant chunks are found                | sessionId, chunks                            | The prompt for this question only                             |
-| `AnswerCompleted`       | The chat model has finished streaming                                         | sessionId, answer                            | Conversation history; log                                     |
-| `HistorySummarised`     | A question with the summary policy and more than four messages                | sessionId, summary                           | The prompt for this question only                             |
-| `SourceAdded`           | IngestSource, when the document is not a duplicate                            | knowledgeSpaceId, sourceId, kind, name       | Log; document lists show it as being ingested                 |
-| `SourceIngested`        | The chunks of a source are stored                                             | knowledgeSpaceId, sourceId, number of chunks | Log; message to the person; the source is ready               |
-| `SourceIngestionFailed` | No text could be extracted, or loading or storing failed                      | knowledgeSpaceId, sourceId, error            | Log; message to the person; the document can be added again   |
+| Event                    | Trigger                                                                              | Payload                                      | Consumers                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------ | -------------------------------------------- | ------------------------------------------------------------- |
+| `UserRegistered`         | RegisterUser                                                                         | userId, username                             | Log                                                           |
+| `SessionCreated`         | CreateSession                                                                        | sessionId, ownerId, knowledgeSpaceId         | Log; clients refresh the session list                         |
+| `KnowledgeSpaceCreated`  | A session is created                                                                 | knowledgeSpaceId, ownerId, embeddingModel    | Log                                                           |
+| `SessionRenamed`         | First non-empty question in a session with the default name, or RenameSession        | sessionId, name                              | Log; session lists show the new name                          |
+| `SessionSettingsChanged` | ChangeSettings: model, temperature, system message or RAG                            | sessionId, settings                          | Log; the next question of the session                         |
+| `SessionDeleted`         | DeleteSession                                                                        | sessionId, knowledgeSpaceId                  | Log; Knowledge deletes the knowledge space                    |
+| `KnowledgeSpaceDeleted`  | A reaction to `SessionDeleted`                                                       | knowledgeSpaceId                             | Knowledge deletes its sources and its vector store collection |
+| `ConversationCleared`    | ClearConversation                                                                    | sessionId                                    | Log                                                           |
+| `QuestionAsked`          | AskQuestion                                                                          | sessionId, question                          | Log; the Answering service                                    |
+| `ContextRetrieved`       | AskQuestion, when RAG is enabled, for the session too, and relevant chunks are found | sessionId, chunks                            | The prompt for this question only                             |
+| `AnswerCompleted`        | The chat model has finished streaming                                                | sessionId, answer                            | Conversation history; log                                     |
+| `HistorySummarised`      | A question with the summary policy and more than four messages                       | sessionId, summary                           | The prompt for this question only                             |
+| `SourceAdded`            | IngestSource, when the document is not a duplicate                                   | knowledgeSpaceId, sourceId, kind, name       | Log; document lists show it as being ingested                 |
+| `SourceIngested`         | The chunks of a source are stored                                                    | knowledgeSpaceId, sourceId, number of chunks | Log; message to the person; the source is ready               |
+| `SourceIngestionFailed`  | No text could be extracted, or loading or storing failed                             | knowledgeSpaceId, sourceId, error            | Log; message to the person; the document can be added again   |
 
 A duplicate document is not an event: IngestSource is refused, and nothing changes. In 0.2.0 there were also
 `WorkspaceOpened` and `SessionSwitched`. In the target architecture opening a client and
@@ -42,7 +43,8 @@ sequenceDiagram
 
     User->>S: AskQuestion(sessionId, text)
     S->>S: check that User is the owner
-    opt RAG enabled
+    S->>G: chat model of the session's settings
+    opt RAG enabled, in general and for the session
         S->>K: Retrieve(question, top k)
         K->>G: embed question
         G-->>K: embedding

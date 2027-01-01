@@ -21,9 +21,11 @@ chatterpy/
 │   │   ├── ports/                     # VectorStorePort, SourceLoaderPort, TextSplitterPort, repository ports
 │   │   └── adapters/                  # QdrantVectorStoreAdapter, Pdf/WikipediaSourceLoaderAdapter, SqlAlchemy*
 │   ├── model_gateway/                 # bounded context: chat and embedding models
-│   │   ├── domain/                    # ChatMessage (ModelSettings in roadmap step 2)
-│   │   ├── ports/                     # ChatModelPort (publishes ChatMessage), ChatModelFactoryPort, EmbeddingModelPort
-│   │   └── adapters/                  # Ollama/OpenAI/WatsonxChatModelAdapter, OllamaEmbeddingModelAdapter
+│   │   ├── domain/                    # ChatMessage, ModelSettings
+│   │   ├── ports/                     # ChatModelPort (publishes ChatMessage), ChatModelFactoryPort (publishes
+│   │   │                              # ModelSettings), EmbeddingModelPort
+│   │   └── adapters/                  # LangChainChatModelFactoryAdapter, Ollama/OpenAI/WatsonxChatModelAdapter,
+│   │                                  # OllamaEmbeddingModelAdapter
 │   ├── identity/                      # bounded context: users and authentication (roadmap step 4)
 │   │   ├── domain/                    # User, Credentials
 │   │   ├── application/               # RegistrationService, AuthenticationService
@@ -72,7 +74,7 @@ A port's name ends in `Port`; an adapter's name ends in `Adapter` and starts wit
 | ------------ | --------------------------------------- | --------- | ------------------------------------------------------------------------ |
 | conversation | `SessionRepositoryPort`                 | Outbound  | `SqlAlchemySessionRepositoryAdapter`; `InMemorySessionRepositoryAdapter` |
 | conversation | `RetrievalPort`                         | Outbound  | `knowledge.application.RetrievalService`                                 |
-| conversation | `ChatModelFactoryPort`                  | Outbound  | `model_gateway` adapters                                                 |
+| conversation | `ChatModelFactoryPort`                  | Outbound  | `LangChainChatModelFactoryAdapter`; fake (tests)                         |
 | knowledge    | `VectorStorePort`                       | Outbound  | `QdrantVectorStoreAdapter` (local or server); in-memory fake (tests)     |
 | knowledge    | `SourceLoaderPort`                      | Outbound  | `PdfSourceLoaderAdapter`, `WikipediaSourceLoaderAdapter`                 |
 | knowledge    | `TextSplitterPort`                      | Outbound  | `TokenTextSplitterAdapter`                                               |
@@ -118,13 +120,13 @@ sequenceDiagram
     API->>API: authenticate user
     API->>Ans: ask(user, session id, text)
     Ans->>Repo: load session
-    Ans->>Ans: check owner, resolve settings
+    Ans->>Ans: check owner
+    Ans->>Fac: chat model for the session's settings
+    Fac-->>Ans: model
     opt RAG enabled for the session
         Ans->>Ret: retrieve(knowledge space, text)
         Ret-->>Ans: chunks
     end
-    Ans->>Fac: chat model for settings
-    Fac-->>Ans: model
     loop answer fragments
         Ans-->>API: fragment
         API-->>Web: text frame

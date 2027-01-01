@@ -67,6 +67,9 @@ uv sync --dev
 
 See this document to understand [how to configure ChatterPy and Datawaeve CLI](docs/Configure.md).
 
+`config.yaml` gives the defaults. In the text mode each session can have its own model (`/model`), temperature
+(`/temperature`), system message (`/system`) and use of its documents (`/rag on|off`); `/settings` shows them.
+
 ## How to run the ChatterPy and DataWaeve CLI
 
 `config.yaml`, `.env` and the `logs/` folder are in the project root, whatever directory you start from. To use another

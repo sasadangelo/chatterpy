@@ -216,9 +216,17 @@ limitation 1 is closed.
 ## Step 2 — Per-session settings (Lesson 14)
 
 - `SessionSettings` value object: provider, model, temperature, system prompt, RAG enabled. `config.yaml` provides the
-  defaults.
-- `ChatModelFactoryPort` returns a chat model for the session's settings, cached by settings.
-- CLI commands and Streamlit controls to read and change a session's settings.
+  defaults. **Done:** `conversation/domain/session_settings.py`, owned by `Session`, which takes the system message from
+  `Conversation`. A new session copies the defaults and keeps them in new columns of `sessions` (Alembic revision `0003`);
+  an existing session has none stored and follows the file until one of its settings changes. `rag.enabled: false` still
+  turns RAG off for every session.
+- `ChatModelFactoryPort` returns a chat model for the session's settings, cached by settings. **Done:**
+  `LangChainChatModelFactoryAdapter` in the Model Gateway, whose `ModelSettings` describe the model of `protocol` and
+  those of the optional `models` list of `config.yaml`. Answers and summaries use the session's model; a model no longer
+  in the file gives a message that asks to choose another one.
+- CLI commands and Streamlit controls to read and change a session's settings. **Done in the CLI:** `/settings`, `/model`,
+  `/temperature`, `/system` and `/rag` (`interfaces/cli/session_settings.py`). Streamlit uses the settings of each session;
+  its controls are still to do.
 - Relevance threshold for retrieval: `VectorStorePort.search` returns each chunk with its similarity score, and
   `RetrievalService` keeps only the chunks at or above `rag.min_relevance_score` (in `config.yaml`; unset keeps every
   chunk, as today). When no chunk is left, the question gets no context. The score depends on the embedding model and
@@ -375,3 +383,4 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | 1.6     | 2027-01-01 | Step 4 split into lesson 16 (registered users) and lesson 17 (authorization and tenancy); step 6 is not a lesson: it happens in the Golem project                |
 | 1.7     | 2027-01-01 | Step 5: the web client starts in `clients/web/` of this repository and moves to its own repository later                                                         |
 | 1.8     | 2027-01-01 | Step 2: default session name "New chat" (known limitation 7) and `/add` in the chat CLI done                                                                     |
+| 1.9     | 2027-01-01 | Step 2: settings of each session done in the domain, the database, the Model Gateway and the CLI; the Streamlit controls and the token budget are still to do    |

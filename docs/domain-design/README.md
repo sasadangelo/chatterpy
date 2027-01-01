@@ -29,10 +29,20 @@ classDiagram
             createdAt : timestamp
             nameFromFirstMessage(text)
             rename(name)
+            chooseModel(provider, model, temperature)
+            changeTemperature(value)
+            changeSystemMessage(text)
+            useDocuments(enabled)
+        }
+        class SessionSettings {
+            <<Value object>>
+            provider, model : text
+            temperature : number, optional
+            systemMessage : text
+            ragEnabled : yes / no
         }
         class Conversation {
             <<Entity>>
-            systemMessage : text
             history : Message list
             add(message)
             clear()
@@ -115,6 +125,8 @@ classDiagram
     User ..> Session : owns, by ownerId
     User ..> KnowledgeSpace : owns, by ownerId
     Session "1" *-- "1" Conversation : has
+    Session --> SessionSettings : answers with
+    SessionSettings ..> ModelSettings : chooses, by provider and model name
     Conversation "1" *-- "0..*" Message : history
     Conversation --> MemoryPolicy : trimmed by
     Session ..> KnowledgeSpace : by ID, same value as Session id
@@ -157,9 +169,9 @@ frontend, CLI), and every request names its session explicitly
 | Bounded contexts | 4     |
 | Aggregates       | 3     |
 | Entities         | 5     |
-| Value objects    | 7     |
+| Value objects    | 8     |
 | Domain services  | 6     |
-| Domain events    | 14    |
+| Domain events    | 15    |
 
 ## Design Decisions
 
@@ -192,7 +204,7 @@ frontend, CLI), and every request names its session explicitly
     ([ADR-010](../architecture/decisions.md#adr-010--identity-is-a-fourth-bounded-context-ownership-is-checked-in-application-services)).
 11. **Deleting a session deletes its knowledge space.** The knowledge space reacts to `SessionDeleted`, which removes
     the orphaned collections of 0.2.0 ([known limitation 4](../requirements/README.md#known-limitations)).
-12. **A value object only when it groups values or has variants.** Message, MemoryPolicy, Embedding, ScoredChunk,
+12. **A value object only when it groups values or has variants.** Message, SessionSettings, MemoryPolicy, Embedding, ScoredChunk,
     RetrievalSettings, ModelSettings and ChatMessage hold several values that only make sense together, so they are
     value objects. A single value with a rule is a plain attribute, and the rule lives in the method of the root that sets it: the session name is
     text, shortened by `Session.nameFromFirstMessage`; the IDs are UUIDs; a chunk is text, and only a search
@@ -207,6 +219,18 @@ frontend, CLI), and every request names its session explicitly
     listed and deleted one by one, and the same document is not ingested twice into a knowledge space
     ([known limitations 5 and 6](../requirements/README.md#known-limitations)). Its chunks stay in the vector store.
     Settled with the [database design](../db-design.md).
+15. **The settings of a session are a value object of the Session.** SessionSettings (provider, model, temperature, system
+    message, RAG on or off) belongs to one session, has no identity, and is replaced as a whole by the methods of the
+    root, which hold its rules. It is stored with the session. A new session copies the application's defaults, so a
+    later change of the defaults does not alter a conversation already started. The system message moves there from
+    Conversation, which is only the history.
+16. **A session names its model; the Model Gateway knows how to reach it.** SessionSettings has the provider and the name
+    of a model; its URL, its other parameters and its credentials are ModelSettings, which Conversation does not store.
+    The two meet in `ChatModelFactoryPort`, which gives the chat model for a name and a temperature, or says that it is
+    not available ([ADR-006](../architecture/decisions.md#adr-006--chat-models-are-created-per-session-settings)).
+17. **RAG has two switches, and both must be on.** The one of the configuration is for every session, and also stops
+    documents from being added. The one of a session only keeps its documents out of its answers. The first is not
+    copied into the second, so turning it on again gives every session its documents back.
 
 ## Differences from Chatterpy 0.2.0
 
@@ -222,6 +246,7 @@ Where Chatterpy 0.2.0 differed from this model, and the [migration step](../arch
 | Deleting a session deletes its knowledge space | The collection stays on disk                                       | 0.7            | Done   |
 | Sessions and knowledge spaces are persisted    | Kept in memory; lost at every restart                              | 1              | Done   |
 | Source is an entity, recorded with its status  | Not recorded: documents cannot be listed, duplicates are ingested  | 1              | Done   |
+| Each session has its own settings              | One model and one system message for every session                 | 2              | Done   |
 | Sessions and knowledge spaces have an owner    | No users                                                           | 4              | To do  |
 
 ## Open Questions
@@ -229,8 +254,6 @@ Where Chatterpy 0.2.0 differed from this model, and the [migration step](../arch
 - Should the session ID and the knowledge space ID be decoupled, so a knowledge space could be shared between sessions
   or users (roadmap: shared spaces)?
 - Should the backend guarantee that a new user starts with one session, or leave it to the clients?
-- Where do per-session settings (provider, model, temperature, system prompt) live: in Session, or in a separate
-  value object owned by Conversation? (Roadmap step 2, ADR-006.)
 
 ## Change Log
 
@@ -247,3 +270,4 @@ Where Chatterpy 0.2.0 differed from this model, and the [migration step](../arch
 | 0.9     | 2027-01-01 | Aligned with requirements 0.9: source status, duplicate and embedding settings in the glossary; a source's ingestion ends once; SourceAdded, SourceIngestionFailed, KnowledgeSpaceDeleted events; clients select the most recent session and share the sessions; 5 entities      |
 | 1.0     | 2027-01-01 | Migration step 2: minimum relevance score in RetrievalSettings; ScoredChunk value object, a chunk found by a search with its score (7 value objects)                                                                                                                             |
 | 1.1     | 2027-01-01 | The default session name is "New chat", in the language of the interface                                                                                                                                                                                                         |
+| 1.2     | 2027-01-01 | Migration step 2: SessionSettings value object, owned by Session (decisions 15 to 17; open question settled); the system message leaves Conversation; SessionSettingsChanged event; 8 value objects, 15 events                                                                   |

@@ -18,6 +18,50 @@ protocol:
       ...
 ```
 
+This is the default model: a new session starts with it, at the temperature set here, and keeps it. If you change
+`protocol` later, the sessions that already have their settings stay on the earlier model, so add it to `models` (below),
+or choose another model in each of them.
+
+### More Models
+
+`models` is optional. It lists other models a session can choose, so that two sessions can use two different ones in the
+same run. Each entry is written like `protocol`, with its own provider, URL, parameters and context size:
+
+```
+models:
+  - name: "ollama"
+    api_url: http://localhost:11434
+    model:
+      name: "qwen2.5:0.5b"
+      parameters:
+        temperature: 0.2
+        context_size: 8192
+  - name: "openai"
+    api_url: "https://api.openai.com/v1"
+    model:
+      name: "gpt-4"
+```
+
+- The model of `protocol` is always available and need not be listed; if it is, the values of `protocol` are used.
+- A session remembers its model by provider and name, so the same pair cannot be listed twice.
+- The URL and the parameters are read from this file at every start; the temperature is the one of the session.
+- If the model of a session is no longer here, a question in that session gets a message that asks to choose another one.
+
+### Settings of a Session
+
+Each session has its own model, temperature, system message and RAG switch. A new session copies the defaults of this file
+and keeps them; sessions created before version 0.6.0 follow the file until you change one of their settings. In the CLI:
+
+| Command              | What it does                                                                                        |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| `/settings`          | Shows the settings of the current session                                                           |
+| `/model`             | Lists the models and asks for one; the session takes the temperature set for that model in the file |
+| `/temperature <0-2>` | Changes the temperature                                                                             |
+| `/system <text>`     | Changes the system message                                                                          |
+| `/rag on` `/rag off` | Uses the documents of the session in the answers, or not                                            |
+
+A change applies from the next question, and only to that session.
+
 ### Decoding Parameters
 
 Configure the decoding parameters of the model:
@@ -50,7 +94,7 @@ log:
 
 ### System Message
 
-Configure the system message:
+Configure the system message a new session starts with:
 
 ```
 system_message: |
@@ -89,7 +133,7 @@ datawave_log:
 
 ## RAG Parameters
 
-These parameters configure the Retrieval-Augmented Generation (RAG) component, which is enabled by default: set `enabled: false` to chat without retrieval. ChatterPy currently supports Ollama embedding models (by default `embeddinggemma-2:570m`, 768 dimensions) and Qdrant in local mode as the vector store:
+These parameters configure the Retrieval-Augmented Generation (RAG) component, which is enabled by default: set `enabled: false` to chat without retrieval in every session, whatever the settings of each one. With `enabled: true`, `/rag off` in the CLI turns it off for one session: its documents stay, and more can be added, but its answers do not use them. ChatterPy currently supports Ollama embedding models (by default `embeddinggemma-2:570m`, 768 dimensions) and Qdrant in local mode as the vector store:
 
 ````
 rag:

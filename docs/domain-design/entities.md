@@ -19,23 +19,38 @@ Package `conversation/`: sessions, their history, and how a question becomes an 
 - **Description:** one conversation thread, owned by a user, with its name and its knowledge space.
 - **Natural key:** none; identified by its ID.
 - **Attributes:** id — UUID; ownerId — the owner's ID; name — text; knowledgeSpaceId — the ID of its knowledge space
-  (same value as id); conversation — its Conversation; createdAt.
+  (same value as id); settings — its SessionSettings; conversation — its Conversation; createdAt.
 - **Name rule:** default "New chat", in the language of the interface. `nameFromFirstMessage` sets it from the first non-empty message: whitespace
   collapsed, cut at 40 characters plus "..." when shortened, trailing punctuation removed. `rename` sets it explicitly.
+- **Settings rule:** the temperature is between 0 and 2; the system message is not empty; choosing a model also takes the
+  temperature that model is configured with. A change applies from the next question.
 - **Lifecycle:** created by its owner, together with its knowledge space; named once from the first message, or renamed
   by its owner; deleted by its owner, which also deletes its knowledge space.
-- **Code:** `conversation/domain/session.py` → `Session` (`name_from_first_message`, `rename`), with no owner yet;
+- **Code:** `conversation/domain/session.py` → `Session` (`name_from_first_message`, `rename`,
+  `choose_model`, `change_temperature`, `change_system_message`, `use_documents`), with no owner yet;
   kept by `conversation/ports/session_repository.py` → `SessionRepositoryPort`, in the database by
-  `SqlAlchemySessionRepositoryAdapter` (in memory by `InMemorySessionRepositoryAdapter` in tests); created, listed, renamed, cleared and deleted by
+  `SqlAlchemySessionRepositoryAdapter` (in memory by `InMemorySessionRepositoryAdapter` in tests); created, listed, renamed, cleared, deleted and given other settings by
   `conversation/application/session_service.py` → `SessionService`, which names the session in every operation
   (0.2.0: `chatbot/session.py`, `chatbot/session_manager.py` → `SessionManager`, which held the current session).
+
+### SessionSettings (value object)
+
+- **Description:** how the answers of one session are written: which model, with which instructions, with or without its
+  documents.
+- **Attributes:** provider and model — which of the available models, by name; temperature — optional: without it, the
+  provider's default; systemMessage — text; ragEnabled — whether the answers use the session's documents.
+- **Equality:** same five values.
+- **Defaults:** a new session copies those of `config.yaml` (`protocol`, `system_message`; RAG on). A session created
+  before migration step 2 has none stored, and follows the defaults until one of its settings changes.
+- **Code:** `conversation/domain/session_settings.py` → `SessionSettings`; the defaults are built by the composition root
+  (`default_session_settings`); stored in the columns of `sessions` by `SqlAlchemySessionRepositoryAdapter` (0.2.0: none,
+  one configuration for every session).
 
 ### Conversation (entity)
 
 - **Description:** the history of one session.
 - **Natural key:** none; it belongs to exactly one session.
-- **Attributes:** systemMessage — text, the same for every session (`system_message` in `config.yaml`); history —
-  list of Message; memoryPolicy — MemoryPolicy.
+- **Attributes:** history — list of Message; memoryPolicy — MemoryPolicy, the same for every session.
 - **Rule:** only questions and answers are stored; retrieved context and summaries belong to one prompt.
 - **Lifecycle:** created empty with its session; grows with each question and answer; emptied by "clear"; removed
   with its session.
@@ -67,10 +82,10 @@ Package `conversation/`: sessions, their history, and how a question becomes an 
 
 ### Services
 
-| Service     | What it does                                                                                                                                 | Code                                                                     | Code (0.2.0)                                  |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------- |
-| Answering   | Runs one question through retrieval, naming, memory policy and the chat model; sends the context with the question only; records the answer. | `conversation/application/answering_service.py` → `AnsweringService`     | `ChatBOT.get_answer` in `chatbot/chatbot.py`  |
-| Summarising | Replaces the older part of a history with a summary written by the chat model.                                                               | `conversation/application/summarising_service.py` → `SummarisingService` | `SummaryMemoryStrategy` in `memory/memory.py` |
+| Service     | What it does                                                                                                                                           | Code                                                                     | Code (0.2.0)                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | --------------------------------------------- |
+| Answering   | Runs one question through retrieval, naming, memory policy and the session's chat model; sends the context with the question only; records the answer. | `conversation/application/answering_service.py` → `AnsweringService`     | `ChatBOT.get_answer` in `chatbot/chatbot.py`  |
+| Summarising | Replaces the older part of a history with a summary written by the session's chat model.                                                               | `conversation/application/summarising_service.py` → `SummarisingService` | `SummaryMemoryStrategy` in `memory/memory.py` |
 
 ## Knowledge Context
 
@@ -153,8 +168,11 @@ keeps no state.
 - **Description:** which model answers and how it generates text.
 - **Attributes:** provider; apiUrl; modelName; parameters (temperature, max tokens, top-k, top-p, repeat penalty, context
   size); projectId (WatsonX only).
-- **Code:** `protocol` section of `config.yaml`, `core/config.py` → `ProtocolConfig`; translated into each provider's
-  parameter names by the adapters in `model_gateway/adapters/`.
+- **Identity among the available models:** provider and modelName, the names a session chooses a model by.
+- **Code:** `model_gateway/domain/model_settings.py` → `ModelSettings`, published by
+  `model_gateway/ports/chat_model_factory.py`; built by the composition root from the `protocol` section and the `models`
+  list of `config.yaml` (`core/config.py` → `ProtocolConfig`); translated into each provider's parameter names by the
+  adapters in `model_gateway/adapters/`.
 
 ### ChatMessage (value object)
 
@@ -169,10 +187,11 @@ keeps no state.
 
 ### Services
 
-| Service         | What it does                                                               | Code                                                                                                                                   | Code (0.2.0)                                     |
-| --------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Chat model      | Generates an answer, streamed as text fragments, or a complete reply.      | `model_gateway/ports/chat_model.py` → `ChatModelPort`; `Ollama`, `OpenAI` and `WatsonxChatModelAdapter` on `LangChainChatModelAdapter` | `LLMProtocol` and its subclasses in `protocols/` |
-| Embedding model | Produces embeddings for chunks and questions, on its own provider and URL. | `model_gateway/ports/embedding_model.py` → `EmbeddingModelPort`; `OllamaEmbeddingModelAdapter`                                         | `EmbeddingProtocol` in `embeddings/`             |
+| Service            | What it does                                                                                                       | Code                                                                                                                                   | Code (0.2.0)                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Chat model         | Generates an answer, streamed as text fragments, or a complete reply.                                              | `model_gateway/ports/chat_model.py` → `ChatModelPort`; `Ollama`, `OpenAI` and `WatsonxChatModelAdapter` on `LangChainChatModelAdapter` | `LLMProtocol` and its subclasses in `protocols/` |
+| Chat model factory | Lists the available chat models, and gives the one a session asks for, at its temperature; the same one each time. | `model_gateway/ports/chat_model_factory.py` → `ChatModelFactoryPort`; `LangChainChatModelFactoryAdapter`                               | `LLMProtocolFactory` in `protocols/`             |
+| Embedding model    | Produces embeddings for chunks and questions, on its own provider and URL.                                         | `model_gateway/ports/embedding_model.py` → `EmbeddingModelPort`; `OllamaEmbeddingModelAdapter`                                         | `EmbeddingProtocol` in `embeddings/`             |
 
 ## Identity Context
 

@@ -5,7 +5,7 @@ _Part of the [Chatterpy domain design](README.md)._
 ## Conversation (core)
 
 - **Responsibility:** holds each user's sessions and turns each question into an answer, with the right history.
-- **Owns:** the Session aggregate (Session, Conversation, Message); MemoryPolicy; the
+- **Owns:** the Session aggregate (Session, Conversation, Message); SessionSettings; MemoryPolicy; the
   Answering and Summarising services.
 - **Code:** `conversation/` (0.2.0: `chatbot/`, `memory/`).
 
@@ -71,7 +71,7 @@ graph LR
 | ------------- | --------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Conversation  | Customer/Supplier     | Knowledge               | Conversation asks for retrieval from a session's knowledge space, and asks for its deletion when the session is deleted.                                                                                      |
 | Conversation  | Shared Kernel         | Knowledge               | Both use the same ID for a session and its knowledge space, so either side can find the other with no shared state.                                                                                           |
-| Conversation  | Customer/Supplier     | Model Gateway           | Streams answers and, with the summary policy, requests summaries; translates its `Message` to `ChatMessage`.                                                                                                  |
+| Conversation  | Customer/Supplier     | Model Gateway           | Asks for the chat model each session has chosen, by provider, name and temperature; streams answers and, with the summary policy, requests summaries; translates its `Message` to `ChatMessage`.              |
 | Knowledge     | Customer/Supplier     | Model Gateway           | Embeds chunks and questions. Today only Ollama provides embeddings.                                                                                                                                           |
 | Conversation  | Customer/Supplier     | Identity                | Sessions record their owner's ID; the API passes the authenticated user to every operation.                                                                                                                   |
 | Knowledge     | Customer/Supplier     | Identity                | Knowledge spaces record their owner's ID, the same as their session's.                                                                                                                                        |
