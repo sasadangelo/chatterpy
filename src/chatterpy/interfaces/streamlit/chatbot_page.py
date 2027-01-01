@@ -13,6 +13,7 @@ from chatterpy.conversation.domain.message import Message, Role
 from chatterpy.conversation.domain.session import Session
 from chatterpy.interfaces.streamlit.page import Page
 from chatterpy.knowledge.domain.source import Source, SourceStatus
+from chatterpy.model_gateway.ports.chat_model_factory import ModelUnavailableError
 
 
 # This class is responsible for displaying the ChatBOT page using Streamlit.
@@ -49,10 +50,14 @@ class ChatBotPage(Page):
                 full_response = ""
 
                 # Stream the response (the spinner is not needed with streaming)
-                for fragment in services.answering.get_answer(session_id=selected_session_id, question=user_input):
-                    full_response += fragment
-                    # Show cursor while streaming
-                    message_placeholder.markdown(body=full_response + "▌")
+                try:
+                    for fragment in services.answering.get_answer(session_id=selected_session_id, question=user_input):
+                        full_response += fragment
+                        # Show cursor while streaming
+                        message_placeholder.markdown(body=full_response + "▌")
+                except ModelUnavailableError as e:
+                    message_placeholder.error(body=f"{e} Choose another model for this session with /model in the CLI.")
+                    return
 
                 # Display final response without cursor
                 message_placeholder.markdown(body=full_response)

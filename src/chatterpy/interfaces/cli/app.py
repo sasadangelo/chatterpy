@@ -7,7 +7,16 @@ from chatterpy.conversation.application.session_service import SessionService
 from chatterpy.conversation.domain.session import Session
 from chatterpy.core import AppSettings, LoggerManager
 from chatterpy.interfaces.cli.add_documents import add_documents
+from chatterpy.interfaces.cli.session_settings import (
+    CHOOSE_ANOTHER_MODEL,
+    change_rag,
+    change_system_message,
+    change_temperature,
+    describe_settings,
+    model_label,
+)
 from chatterpy.knowledge.domain.source import Source, SourceStatus
+from chatterpy.model_gateway.ports.chat_model_factory import ModelSettings, ModelUnavailableError
 
 # Load .env and the configuration file
 settings: AppSettings = load_app_settings()
@@ -47,14 +56,19 @@ logger.info(f"Session ID: {Selection.session_id}")
 print("Welcome to the ChatterPy command-line interface!")
 print(f"Session ID: {Selection.session_id}")
 print("\nCommands:")
-print("  /new       - Create a new session")
-print("  /delete    - Delete a session")
-print("  /list      - List all sessions")
-print("  /switch    - Switch to a different session")
-print("  /clear     - Clear current conversation")
-print("  /add       - Add documents to the current session: /add <PDF file, folder or Wikipedia URL>")
-print("  /sources   - List the documents of the current session")
-print("  quit       - Exit the application")
+print("  /new         - Create a new session")
+print("  /delete      - Delete a session")
+print("  /list        - List all sessions")
+print("  /switch      - Switch to a different session")
+print("  /clear       - Clear current conversation")
+print("  /add         - Add documents to the current session: /add <PDF file, folder or Wikipedia URL>")
+print("  /sources     - List the documents of the current session")
+print("  /settings    - Show the settings of the current session")
+print("  /model       - Choose the model of the current session")
+print("  /temperature - Change the temperature of the current session: /temperature <0-2>")
+print("  /system      - Change the system message of the current session: /system <instructions>")
+print("  /rag         - Use the documents of the current session or not: /rag on|off")
+print("  quit         - Exit the application")
 print("\nStart the conversation (Type 'quit' or press 'CTRL-D' to exit)")
 
 
@@ -85,32 +99,66 @@ def print_sources() -> None:
     print()
 
 
+def choose_number(prompt: str, count: int, what: str) -> int | None:
+    """Ask for a number from 1 to count, and return its index from 0; None if cancelled or invalid."""
+    choice = input(f"\n{prompt} (or press Enter to cancel): ").strip()
+    if not choice:
+        return None
+    try:
+        idx = int(choice) - 1
+    except ValueError:
+        print("✗ Invalid input")
+        return None
+    if 0 <= idx < count:
+        return idx
+    print(f"✗ Invalid {what} number")
+    return None
+
+
 def choose_session(prompt: str) -> Session | None:
     """Print the numbered sessions and ask for one; None if cancelled or invalid."""
     print("\nAvailable sessions:")
     sessions: list[Session] = print_sessions(numbered=True)
+    idx: int | None = choose_number(prompt, len(sessions), "session")
+    return sessions[idx] if idx is not None else None
+
+
+def choose_model() -> None:
+    """Print the numbered models, marking the one of the selected session, and change it to the chosen one."""
+    current = session_service.get_session(Selection.session_id).settings
+    models: list[ModelSettings] = session_service.available_models()
+    print("\nAvailable models:")
+    for i, model in enumerate(models, 1):
+        marker = "*" if (model.provider, model.model) == (current.provider, current.model) else " "
+        print(f"  {i}. {marker} {model.model} ({model.provider})")
+    idx: int | None = choose_number("Enter the number of the model for this session", len(models), "model")
+    if idx is None:
+        return
     try:
-        choice = input(f"\n{prompt} (or press Enter to cancel): ").strip()
-        if not choice:
-            return None
-        idx = int(choice) - 1
-        if 0 <= idx < len(sessions):
-            return sessions[idx]
-        print("✗ Invalid session number")
-    except ValueError:
-        print("✗ Invalid input")
-    return None
+        session = session_service.choose_model(Selection.session_id, models[idx].provider, models[idx].model)
+    except ModelUnavailableError as e:
+        print(f"✗ {e}")
+        return
+    settings = session.settings
+    print(f"✓ Model of this session: {model_label(settings.provider, settings.model, settings.temperature)}")
+
+
+def print_outcome(success: bool, message: str) -> None:
+    """Print what a command did, or why it did nothing."""
+    print(f"{'✓' if success else '✗'} {message}")
 
 
 def handle_command(command: str) -> None:
     """
-    Handle CLI commands for session and document management.
+    Handle CLI commands for sessions, their documents and their settings.
 
     Args:
         command: The command string starting with '/'
     """
     cmd: str = command.lower().strip()
-    name, *argument = command.split(maxsplit=1)  # only /add has an argument, whose letter case matters
+    name, *rest = command.split(maxsplit=1)
+    name = name.lower()
+    argument: str = rest[0] if rest else ""  # its letter case matters: a path, the system message
 
     if cmd == "/new":
         Selection.session_id = session_service.create_session().id
@@ -140,13 +188,31 @@ def handle_command(command: str) -> None:
                 if session.id == Selection.session_id:
                     print(f"✓ Switched to session: {Selection.ensure()}")
 
-    elif name.lower() == "/add":
-        location: str = argument[0] if argument else ""
-        for success, message in add_documents(services.knowledge, Selection.session_id, location):
-            print(f"{'✓' if success else '✗'} {message}")
+    elif name == "/add":
+        for success, message in add_documents(services.knowledge, Selection.session_id, argument):
+            print_outcome(success, message)
 
     elif cmd == "/sources":
         print_sources()
+
+    elif cmd == "/settings":
+        session_settings = session_service.get_session(Selection.session_id).settings
+        print("\nSettings of this session:")
+        print(describe_settings(session_settings, rag_available=services.knowledge.retrieval.is_enabled()))
+        print()
+
+    elif cmd == "/model":
+        choose_model()
+
+    elif name == "/temperature":
+        print_outcome(*change_temperature(session_service, Selection.session_id, argument))
+
+    elif name == "/system":
+        print_outcome(*change_system_message(session_service, Selection.session_id, argument))
+
+    elif name == "/rag":
+        rag_available: bool = services.knowledge.retrieval.is_enabled()
+        print_outcome(*change_rag(session_service, Selection.session_id, argument, rag_available))
 
     elif cmd == "/clear":
         session_service.clear_conversation(Selection.session_id)
@@ -155,7 +221,10 @@ def handle_command(command: str) -> None:
 
     else:
         print(f"✗ Unknown command: {command}")
-        print("Available commands: /new, /delete, /list, /switch, /clear, /add, /sources")
+        print(
+            "Available commands: /new, /delete, /list, /switch, /clear, /add, /sources, "
+            "/settings, /model, /temperature, /system, /rag"
+        )
 
 
 # This is the main entry point of the ChatterPy command-line interface.
@@ -183,9 +252,13 @@ def main() -> None:
             print("assistant> ", end="", flush=True)
 
             response_parts: list[str] = []
-            for fragment in services.answering.get_answer(session_id=Selection.session_id, question=user_message):
-                print(fragment, end="", flush=True)
-                response_parts.append(fragment)
+            try:
+                for fragment in services.answering.get_answer(session_id=Selection.session_id, question=user_message):
+                    print(fragment, end="", flush=True)
+                    response_parts.append(fragment)
+            except ModelUnavailableError as e:
+                print(f"\n✗ {e} {CHOOSE_ANOTHER_MODEL}")
+                continue
 
             response: str = "".join(response_parts)
             print("")
