@@ -72,9 +72,14 @@ class QdrantVectorStoreAdapter:
             self._store(collection).add_texts(texts=chunks, metadatas=[{SOURCE_ID: source_id}] * len(chunks))
 
     def search(self, collection: str, query: str, k: int) -> list[ScoredChunk]:
-        """The k chunks of a collection closest to the query, with Qdrant's scores, creating it if needed."""
+        """
+        The k chunks of a collection closest to the query, creating it if needed.
+
+        Qdrant's score is a similarity for Cosine and Dot, but a distance for Euclid, where lower is closer: it
+        becomes 1 / (1 + distance), so that for every distance function a higher score means a closer chunk.
+        """
         found = self._store(collection).similarity_search_with_score(query=query, k=k)
-        return [ScoredChunk(text=document.page_content, score=score) for document, score in found]
+        return [ScoredChunk(text=document.page_content, score=self._similarity(score)) for document, score in found]
 
     def delete_collection(self, collection: str) -> None:
         """
@@ -123,9 +128,16 @@ class QdrantVectorStoreAdapter:
             client = self._open_client()
             self._ensure_collection_exists(client, collection)
             self._stores[collection] = QdrantVectorStore(
-                client=client, collection_name=collection, embedding=self._embeddings
+                client=client,
+                collection_name=collection,
+                embedding=self._embeddings,
+                distance=Distance(self._distance),
             )
         return self._stores[collection]
+
+    def _similarity(self, score: float) -> float:
+        """Qdrant's score as a similarity: higher is closer."""
+        return 1.0 / (1.0 + score) if Distance(self._distance) is Distance.EUCLID else score
 
     def _open_client(self) -> QdrantClient:
         """The shared client of the storage folder, creating the folder and the client as needed."""

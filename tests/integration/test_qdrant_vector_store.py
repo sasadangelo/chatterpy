@@ -74,6 +74,24 @@ def test_closer_texts_have_higher_scores(tmp_path: Path) -> None:
         store.close()
 
 
+@pytest.mark.parametrize("distance", ["Cosine", "Euclid", "Dot"])
+def test_every_distance_function_stores_and_ranks_closer_texts_higher(tmp_path: Path, distance: str) -> None:
+    store = QdrantVectorStoreAdapter(
+        path=str(tmp_path / "qdrant"), vector_size=2, distance=distance, embeddings=AngleEmbeddings()
+    )
+    try:
+        store.add_chunks("ks_a", ["90", "10", "60"], source_id="s1")
+
+        found = store.search("ks_a", "10", k=3)
+
+        assert texts(found) == ["10", "60", "90"]
+        scores = [chunk.score for chunk in found]
+        assert scores == sorted(scores, reverse=True)
+        assert scores[0] == pytest.approx(1.0, abs=1e-5)  # the same text: cosine 1, dot 1, Euclid 1 / (1 + 0)
+    finally:
+        store.close()
+
+
 def test_two_adapters_on_the_same_folder_share_one_client(tmp_path: Path) -> None:
     # local Qdrant allows one client per folder: two browser tabs must not lock each other out
     first, second = make(tmp_path / "qdrant"), make(tmp_path / "qdrant")

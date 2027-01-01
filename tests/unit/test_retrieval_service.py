@@ -4,6 +4,8 @@
 # -----------------------------------------------------------------------------
 """RetrievalService: knowledge spaces kept by their repository, retrieval through the VectorStorePort."""
 
+from loguru import logger
+
 from chatterpy.knowledge.application.retrieval_service import RetrievalService
 from chatterpy.knowledge.domain.knowledge_space import Embedding, KnowledgeSpace
 from tests.unit.fakes import EMBEDDING, InMemoryKnowledgeSpaceRepository, InMemoryVectorStore
@@ -79,6 +81,20 @@ def test_without_a_minimum_score_every_chunk_is_kept() -> None:
     service.store_chunks(space(service), ["a", "b"], source_id="s1")
 
     assert service.retrieve(KS_ID, "hello") == ["a", "b"]
+
+
+def test_each_retrieval_logs_the_chunks_kept_and_the_best_score() -> None:
+    service, _, _ = make(min_score=0.5, scores={"a": 0.9, "b": 0.3, "c": 0.7})
+    service.create_knowledge_space(KS_ID)
+    service.store_chunks(space(service), ["a", "b", "c"], source_id="s1")
+    messages: list[str] = []
+    sink = logger.add(lambda message: messages.append(message.record["message"]), level="INFO")
+    try:
+        service.retrieve(KS_ID, "q")
+    finally:
+        logger.remove(sink)
+
+    assert f"Retrieval for {KS_ID}: kept 2 of 3 chunks (best score: 0.900, minimum: 0.5)" in messages
 
 
 def test_an_empty_knowledge_space_retrieves_nothing() -> None:

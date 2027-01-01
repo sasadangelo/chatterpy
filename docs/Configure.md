@@ -118,12 +118,13 @@ For each question, retrieval finds the `top_k_chunks` chunks closest to it, then
 is at or above `min_relevance_score`. When none is left, as for a greeting, the model answers without any excerpt. If
 the setting is missing (as in a `config.yaml` written for an earlier version), every chunk found is kept.
 
-The score is the cosine similarity between the question and the chunk (1 means the same direction), and its usual values
-depend on the embedding model. **0.68 is for the default model, `embeddinggemma-2:570m`, with `Cosine`.** This model gives
-fairly high scores even to texts that have nothing in common, so a value that looks reasonable, such as 0.5, would filter
-nothing. It was chosen by measuring the best score of 25 questions about three documents (the PDF in `pdfs/` and two
-Wikipedia pages, one in Italian) and of 22 greetings and unrelated questions asked of each document, in English and
-Italian, with chunks of 100 tokens:
+With `Cosine`, the score is the cosine similarity between the question and the chunk (1 means the same direction); with
+`Dot` it is the dot product, and with `Euclid` it is 1 / (1 + distance), so a higher score always means a closer chunk.
+Its usual values depend on the embedding model. **0.68 is for the default model, `embeddinggemma-2:570m`, with
+`Cosine`.** This model gives fairly high scores even to texts that have nothing in common, so a value that looks
+reasonable, such as 0.5, would filter nothing. It was chosen by measuring the best score of 25 questions about three
+documents (the PDF in `pdfs/` and two Wikipedia pages, one in Italian) and of 22 greetings and unrelated questions asked
+of each document, in English and Italian, with chunks of 100 tokens:
 
 | `min_relevance_score` | Questions about the documents that get excerpts | Unrelated questions that get excerpts |
 | --------------------- | ----------------------------------------------- | ------------------------------------- |
@@ -134,8 +135,10 @@ Italian, with chunks of 100 tokens:
 | 0.70                  | 23 of 25                                        | 5 of 66                               |
 | 0.72                  | 20 of 25                                        | 3 of 66                               |
 
-0.68 is a little below the point where questions about the documents start to lose their excerpts (0.70), because
-missing excerpts do more harm than a few useless ones. The two groups overlap, so no value is perfect:
+At 0.65 two questions about the documents already lose their excerpts. 0.68 keeps the same 23 and lets through far
+fewer unrelated questions (7 of 66 instead of 17); above 0.70 more questions about the documents lose theirs (20 of 25
+at 0.72). The value stays below that point because missing excerpts do more harm than a few useless ones. The two
+groups overlap, so no value is perfect:
 
 - a few very short messages still get excerpts in some documents ("ciao" and "ok" reach 0.74 in the Italian page);
 - a request that does not name anything in the document, such as "Summarise the document" (0.61), gets none. Name the
