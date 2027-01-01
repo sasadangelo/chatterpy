@@ -7,7 +7,7 @@ both: they configure the chatbot as the Operator and then use it as the User.
 
 | Actor                  | Description                                                                                                                                      | Type   |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
-| **User**               | Chats with the model through the CLI or the web GUI, manages sessions, and adds documents to a session from the GUI.                             | Human  |
+| **User**               | Chats with the model through the CLI or the web GUI, manages sessions, adds documents to a session from the GUI and lists them.                  | Human  |
 | **Operator**           | Installs and starts Chatterpy, edits `config.yaml` and `.env`, imports documents with the DataWaeve CLI, and reads the logs.                     | Human  |
 | **LLM provider**       | Generates the answers and, with the summary memory policy, the conversation summaries. One of: Ollama, an OpenAI-compatible server, IBM WatsonX. | System |
 | **Embedding provider** | Turns document chunks and questions into vectors for retrieval. Today only Ollama.                                                               | System |

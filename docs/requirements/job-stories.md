@@ -39,7 +39,8 @@ while it is being generated, **so that** I do not wait in front of an empty scre
 
 **Edge cases / notes:**
 
-- Retrieved RAG context is also kept in the history (known limitation 1).
+- Retrieved RAG context is sent with the current question only, and is not kept in the history (known limitation 1,
+  fixed).
 
 ### JS-003 — Clear the current conversation
 
@@ -61,8 +62,8 @@ and its documents stay separate from the others.
 
 **Acceptance criteria:**
 
-- **Given** the chatbot has just started, **When** I look at the sessions, **Then** there is exactly one session and
-  it is the current one.
+- **Given** the chatbot starts with no saved sessions, **When** I look at the sessions, **Then** there is exactly one
+  session and it is the current one (with saved sessions, see JS-023).
 - **Given** the chatbot is running, **When** I run `/new` in the CLI or press "New Session" in the GUI, **Then** a
   session with a new unique ID and an empty history is created and becomes the current one.
 - **Given** a new session, **When** I ask a question, **Then** only the documents ingested into that session are used
@@ -122,8 +123,8 @@ what I use.
 - **Given** several sessions, **When** I run `/delete` in the CLI, choose a session and confirm with `y`, **Then** the
   session is removed; any other answer to the confirmation keeps it.
 - **Given** the GUI, **When** I press the bin icon next to a session, **Then** the session is removed.
-- **Given** I delete the current session, **When** the deletion completes, **Then** another existing session becomes
-  current and the CLI tells me which one.
+- **Given** I delete the current session, **When** the deletion completes, **Then** the most recent of the other
+  sessions becomes current and the CLI tells me which one.
 - **Given** only one session is left, **When** I delete it, **Then** it is removed and a new, empty session is created
   and becomes current.
 - **Given** a session with documents, **When** I delete it, **Then** its documents are deleted too.
@@ -147,12 +148,15 @@ session, **so that** the following answers in that session can use their content
 - **Given** a PDF with no extractable text, **When** I ingest it, **Then** I see an error for that file and nothing is
   stored for it.
 - **Given** a session that already has documents, **When** I ingest more, **Then** they are added to the existing ones.
+- **Given** a PDF already in the session, even with another name, **When** I ingest it, **Then** I see that it is
+  already there and nothing is stored for it.
 - **Given** RAG is disabled, **When** I open the sidebar, **Then** there are no upload controls, only a note on how to
   enable RAG.
 
 **Edge cases / notes:**
 
-- The same file ingested twice is stored twice (known limitation 5).
+- Until migration step 1 the same file ingested twice was stored twice (known limitation 5).
+- A file whose ingestion failed can be ingested again. The session's documents are listed in the sidebar (JS-024).
 
 ### JS-010 — Add a Wikipedia page to the current session (GUI)
 
@@ -168,6 +172,8 @@ that** the answers in that session can use its content.
   error and nothing is stored.
 - **Given** a Wikipedia URL for a page that does not exist, **When** I ingest it, **Then** I get an error that no
   content could be extracted.
+- **Given** a page already in the session, **When** I ingest it again, even with its URL spelled differently (mobile
+  site, encoded title, fragment), **Then** I see that it is already there.
 
 ### JS-011 — Get answers grounded on the session's documents
 
@@ -184,6 +190,9 @@ them, **so that** I get answers about my material and not only the model's gener
   the model answers without any retrieved context.
 - **Given** retrieved context, **When** I look at the conversation in the GUI, **Then** the context itself is not
   shown; only my question and the answer are.
+- **Given** a session whose documents were embedded with another model than the configured one, **When** I ask a
+  question, **Then** the model answers without retrieved context, and adding documents to that session is refused
+  with a message that names both models.
 
 ### JS-012 — Leave the CLI
 
@@ -195,6 +204,47 @@ them, **so that** I get answers about my material and not only the model's gener
   and exits.
 - **Given** the CLI prompt, **When** I type a message starting with `/` that is not a known command, **Then** I see an
   error with the list of available commands, and nothing is sent to the model.
+
+### JS-023 — Pick up where I left off after a restart
+
+**When** I open Chatterpy again, **I want to** find my sessions with their history and their documents, **so that** I
+can continue a conversation where I left it.
+
+**Origin:** found in the code — `conversation/adapters/sqlalchemy_session_repository.py`,
+`knowledge/adapters/sqlalchemy_*_repository.py`, `interfaces/cli/app.py` (`Selection.ensure`),
+`interfaces/streamlit/chatbot_page.py`; tests in `tests/integration/test_sqlalchemy_repositories.py`.
+
+**Acceptance criteria:**
+
+- **Given** sessions with messages and documents, **When** I close and reopen the CLI or the GUI, **Then** I find
+  every session with its name, history and documents, and the most recent one is current.
+- **Given** a restored history, **When** I ask a follow-up question, **Then** the model receives the earlier
+  conversation, as kept by the memory policy (JS-016).
+- **Given** the CLI and the GUI open together, or two browser tabs, **When** I create a session in one, **Then** I see
+  it in the others too, while each keeps its own current session.
+- **Given** no saved session, **When** I start, **Then** an empty session is created.
+
+### JS-024 — See the documents of a session
+
+**When** I want to know what the answers of a session can draw on, **I want to** list its documents with their status,
+**so that** I know what is there and what failed.
+
+**Origin:** found in the code — `/sources` in `interfaces/cli/app.py`, the sidebar in
+`interfaces/streamlit/chatbot_page.py`, `IngestionService.list_sources`.
+
+**Acceptance criteria:**
+
+- **Given** a session with documents, **When** I run `/sources` in the CLI or look at the GUI sidebar, **Then** I see
+  each document with its name, its kind and its status: ready with its number of chunks, failed with the reason, or
+  being ingested.
+- **Given** a session without documents, **When** I list them, **Then** I see that there are none, and how to add
+  some.
+- **Given** two sessions, **When** I list the documents of one, **Then** I do not see those of the other.
+
+**Edge cases / notes:**
+
+- A document cannot be removed from a session yet (known limitation 6); it is removed with its session.
+- A document whose ingestion was interrupted stays "being ingested" (known limitation 14).
 
 ## Actor: Operator
 
@@ -209,8 +259,8 @@ pick the interface that fits the moment.
   current session ID and the list of commands, and waits for input.
 - **Given** the configuration is valid, **When** I start the GUI mode, **Then** a web page opens with the chat area and
   a sidebar for sessions and the knowledge base.
-- **Given** two browser tabs open on the GUI, **When** I use them, **Then** each tab has its own independent set of
-  sessions.
+- **Given** two browser tabs open on the GUI, or the GUI and the CLI, **When** I use them, **Then** they show the same
+  sessions, and each one has its own current session.
 
 ### JS-014 — Choose the model and its provider
 
@@ -291,6 +341,7 @@ configuration, **so that** every session follows the same instructions.
 
 - See known limitation 2.
 - DataWaeve exits with an error when a document could not be added.
+- With RAG disabled, DataWaeve refuses documents, as the GUI does (JS-020).
 - Without any `--pdf` or `--wikipedia`, DataWaeve prints its help and exits.
 
 ### JS-019 — Import Wikipedia pages into a session from the command line
@@ -318,7 +369,7 @@ off, **so that** I control the quality of the context given to the model.
 
 - **Given** a configuration without `rag.enabled`, **When** the chatbot runs, **Then** RAG is enabled.
 - **Given** `rag.enabled: false`, **When** the chatbot runs, **Then** no retrieval happens and no document can be added
-  from the GUI.
+  from the GUI or with DataWaeve.
 - **Given** RAG settings, **When** documents are ingested, **Then** they are split into chunks of the configured size
   and overlap, and embedded with the configured embedding model.
 - **Given** RAG settings, **When** a question is asked, **Then** at most the configured number of chunks is retrieved,
@@ -328,8 +379,9 @@ off, **so that** I control the quality of the context given to the model.
 
 **Edge cases / notes:**
 
-- The embedding vector size must match the embedding model; changing model requires re-ingesting documents into new
-  sessions.
+- The embedding vector size must match the embedding model. Each session remembers the embedding model its documents
+  were stored with: after a change of model, the existing sessions get no retrieved context (JS-011), and documents
+  must be ingested again into new sessions.
 
 ### JS-021 — Keep provider credentials out of the configuration
 
@@ -356,3 +408,26 @@ diagnose problems without a debugger.
 - **Given** the DEBUG level, **When** a question is sent, **Then** the log lists the messages sent to the model, each
   truncated for readability.
 - **Given** the CLI at INFO level, **When** I chat, **Then** my messages and the answers are written to the log.
+
+### JS-025 — Choose where the data is kept
+
+**When** I want to decide where conversations are saved, or to start from scratch, **I want to** set the database in
+`config.yaml`, **so that** I control where my data is and can remove it.
+
+**Origin:** found in the code — `database` in `core/config.py` and `config.yaml`, `bootstrap.database_url`,
+`chatterpy/migrations/`; tests in `tests/unit/test_database_url.py` and `tests/integration/test_migrations.py`.
+
+**Acceptance criteria:**
+
+- **Given** no `database` section in `config.yaml`, **When** I start Chatterpy, **Then** the data goes to
+  `~/.chatterpy/chatterpy.db`, and the folder is created if missing.
+- **Given** `database.url` with a relative SQLite path, **When** I start Chatterpy, **Then** the file is in the project
+  root.
+- **Given** a database created by an earlier version, **When** I start Chatterpy, **Then** its schema is upgraded
+  without losing data.
+- **Given** I want to start from scratch, **When** I delete the database file and the vector store folder while
+  Chatterpy is stopped, **Then** the next start has no sessions.
+
+**Edge cases / notes:**
+
+- The document chunks are in the vector store (`rag.qdrant_path`), not in the database.

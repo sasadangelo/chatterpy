@@ -1,6 +1,6 @@
 # Requirements — Chatterpy
 
-_Last updated: 2026-12-05_
+_Last updated: 2027-01-01_
 
 ## Overview
 
@@ -10,15 +10,16 @@ the answers of each session on its own set of documents (PDF files and Wikipedia
 (Ollama, OpenAI-compatible servers, IBM WatsonX) and the chatbot's behaviour are chosen in a configuration file,
 without changing the code.
 
-This document describes what Chatterpy 0.2.0 does today. It was written from the existing code; the planned
-evolution is in the [roadmap](../ROADMAP.md).
+This document describes what Chatterpy does today, at migration step 1 (sessions and documents kept in a local
+database). It was first written from the Chatterpy 0.2.0 code and is kept in line with it; the planned evolution is
+in the [roadmap](../ROADMAP.md).
 
 ## Contents
 
 | Document                      | What it contains                                                   |
 | ----------------------------- | ------------------------------------------------------------------ |
 | [Actors](actors.md)           | Who and what interacts with Chatterpy                              |
-| [Job stories](job-stories.md) | What each actor needs to do, with acceptance criteria (JS-001–022) |
+| [Job stories](job-stories.md) | What each actor needs to do, with acceptance criteria (JS-001–025) |
 | [Constraints](constraints.md) | Business constraints, non-functional requirements, out of scope    |
 
 ## Summary
@@ -26,10 +27,10 @@ evolution is in the [roadmap](../ROADMAP.md).
 | Item                 | Count                           |
 | -------------------- | ------------------------------- |
 | Actors               | 6 (2 human, 4 external systems) |
-| Job stories          | 22 (12 User, 10 Operator)       |
-| Acceptance criteria  | 67                              |
+| Job stories          | 25 (14 User, 11 Operator)       |
+| Acceptance criteria  | 86                              |
 | Business constraints | 9                               |
-| Known limitations    | 13                              |
+| Known limitations    | 14                              |
 
 ## Known Limitations
 
@@ -76,13 +77,13 @@ candidate for a fix or a roadmap item.
     whole history, window the last exchanges however long they are, and nothing accounts for the system message, the
     retrieved context or the room the answer needs. A long conversation can exceed the model's context: Ollama then
     drops the start of the prompt without warning, OpenAI-compatible servers refuse the request (JS-002, JS-016).
+14. **An interrupted ingestion blocks its document.** If the process is stopped while it ingests a document (killed,
+    or a crash), the document stays "being ingested" and cannot be added again to that session (JS-009, JS-018,
+    JS-024). Step 3 turns ingestion into background jobs, whose stale runs can be detected.
 
 ## Open Questions
 
 - Should the session name follow the conversation language, or always be in English?
-- When persistence arrives (roadmap step 1), should DataWaeve become a feature of the running chatbot instead of a
-  separate process?
-- Should ingestion skip documents that are already in the session's knowledge space?
 - Should the CLI also offer document ingestion, like the GUI does?
 
 ## Change Log
@@ -97,3 +98,4 @@ candidate for a fix or a roadmap item.
 | 0.6     | 2026-12-12 | Known limitations 4 and 10 fixed; JS-008: the last session can be deleted, and a new one is created |
 | 0.7     | 2026-12-12 | JS-020: RAG is enabled by default                                                                   |
 | 0.8     | 2026-12-12 | Known limitations 3 and 5 fixed, 2 eased and 6 half fixed by migration step 1; JS-018, JS-019       |
+| 0.9     | 2027-01-01 | Aligned with the code after migration step 1: JS-023–025 added; JS-002, 004, 008–011, 013, 018, 020 and constraints 1, 4, 5, 7–9 updated; durability requirement; known limitation 14; two open questions settled |
