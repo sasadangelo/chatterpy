@@ -4,6 +4,7 @@
 # -----------------------------------------------------------------------------
 from chatterpy.core import LoggerManager
 from chatterpy.knowledge.domain.knowledge_space import Embedding, KnowledgeSpace
+from chatterpy.knowledge.domain.scored_chunk import ScoredChunk
 from chatterpy.knowledge.ports.knowledge_space_repository import KnowledgeSpaceRepositoryPort
 from chatterpy.knowledge.ports.vector_store import VectorStorePort
 
@@ -24,6 +25,7 @@ class RetrievalService:
         knowledge_spaces: KnowledgeSpaceRepositoryPort,
         vector_store: VectorStorePort,
         top_k_chunks: int,
+        min_relevance_score: float | None = None,
     ) -> None:
         """
         Args:
@@ -32,6 +34,7 @@ class RetrievalService:
             knowledge_spaces: Where knowledge spaces are kept
             vector_store: Where the chunks of every knowledge space are stored
             top_k_chunks: How many chunks a retrieval returns at most
+            min_relevance_score: The lowest similarity score of a chunk worth using; None keeps every chunk
         """
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
         self._enabled: bool = enabled
@@ -39,6 +42,7 @@ class RetrievalService:
         self._knowledge_spaces: KnowledgeSpaceRepositoryPort = knowledge_spaces
         self._vector_store: VectorStorePort = vector_store
         self._top_k_chunks: int = top_k_chunks
+        self._min_relevance_score: float | None = min_relevance_score
 
     def is_enabled(self) -> bool:
         """Whether answers use retrieved context and documents can be added."""
@@ -85,7 +89,8 @@ class RetrievalService:
 
     def retrieve(self, knowledge_space_id: str, question: str) -> list[str] | None:
         """
-        Retrieve the chunks of a knowledge space most relevant to a question.
+        Retrieve the chunks of a knowledge space most relevant to a question, leaving out those below the minimum
+        relevance score.
 
         Args:
             knowledge_space_id: The session's knowledge space
@@ -93,7 +98,7 @@ class RetrievalService:
 
         Returns:
             The relevant chunks, or None if RAG is disabled, the knowledge space is unknown or was embedded with
-            another model, or nothing was found
+            another model, or nothing relevant enough was found
         """
         if not self._enabled:
             return None
@@ -103,7 +108,12 @@ class RetrievalService:
         if mismatch := self.embedding_mismatch(knowledge_space):
             self._logger.warning(f"No retrieval for {knowledge_space_id}: {mismatch}")
             return None
-        return self._vector_store.search(knowledge_space.vector_collection_name, question, self._top_k_chunks)
+        found: list[ScoredChunk] = self._vector_store.search(
+            knowledge_space.vector_collection_name, question, self._top_k_chunks
+        )
+        relevant: list[str] = [chunk.text for chunk in found if self._is_relevant(chunk)]
+        self._log_retrieval(knowledge_space_id, found, kept=len(relevant))
+        return relevant or None
 
     def store_chunks(self, knowledge_space: KnowledgeSpace, chunks: list[str], source_id: str) -> None:
         """Add the chunks of a source to a knowledge space's collection."""
@@ -112,3 +122,15 @@ class RetrievalService:
     def close(self) -> None:
         """Release the vector store."""
         self._vector_store.close()
+
+    def _is_relevant(self, chunk: ScoredChunk) -> bool:
+        """Whether a chunk is close enough to the question to be used."""
+        return self._min_relevance_score is None or chunk.score >= self._min_relevance_score
+
+    def _log_retrieval(self, knowledge_space_id: str, found: list[ScoredChunk], kept: int) -> None:
+        """Log how many of the chunks found were kept, with what is needed to tune the minimum score."""
+        best: str = f"{max(chunk.score for chunk in found):.3f}" if found else "none"
+        self._logger.info(
+            f"Retrieval for {knowledge_space_id}: kept {kept} of {len(found)} chunks "
+            f"(best score: {best}, minimum: {self._min_relevance_score})"
+        )

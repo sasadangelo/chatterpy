@@ -11,6 +11,7 @@ from qdrant_client import QdrantClient
 from qdrant_client.http.models import Distance, VectorParams
 
 from chatterpy.core import LoggerManager
+from chatterpy.knowledge.domain.scored_chunk import ScoredChunk
 from chatterpy.model_gateway.ports.embedding_model import EmbeddingModelPort
 
 # The payload key of the source ID in each chunk
@@ -70,9 +71,10 @@ class QdrantVectorStoreAdapter:
         if chunks:
             self._store(collection).add_texts(texts=chunks, metadatas=[{SOURCE_ID: source_id}] * len(chunks))
 
-    def search(self, collection: str, query: str, k: int) -> list[str]:
-        """The k chunks of a collection closest to the query, creating the collection if needed."""
-        return [document.page_content for document in self._store(collection).similarity_search(query=query, k=k)]
+    def search(self, collection: str, query: str, k: int) -> list[ScoredChunk]:
+        """The k chunks of a collection closest to the query, with Qdrant's scores, creating it if needed."""
+        found = self._store(collection).similarity_search_with_score(query=query, k=k)
+        return [ScoredChunk(text=document.page_content, score=score) for document, score in found]
 
     def delete_collection(self, collection: str) -> None:
         """
@@ -162,5 +164,5 @@ class QdrantVectorStoreAdapter:
         """Release the client when the adapter is garbage-collected, also during interpreter shutdown."""
         try:
             self.close()
-        except Exception:
+        except Exception:  # nosec B110 - at interpreter shutdown even logging can fail
             pass

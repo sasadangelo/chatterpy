@@ -152,6 +152,7 @@ def build_knowledge_services(settings: AppSettings) -> KnowledgeServices:
         knowledge_spaces=SqlAlchemyKnowledgeSpaceRepositoryAdapter(db),
         vector_store=vector_store,
         top_k_chunks=settings.rag.top_k_chunks,
+        min_relevance_score=settings.rag.min_relevance_score,
     )
     ingestion = IngestionService(
         loaders={SourceKind.PDF: PdfSourceLoaderAdapter(), SourceKind.WIKIPEDIA: WikipediaSourceLoaderAdapter()},

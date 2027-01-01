@@ -13,11 +13,20 @@ COLLECTION = "ks_123e4567_e89b_12d3_a456_426614174000"
 
 
 def make(
-    enabled: bool = True, top_k: int = 10, embedding: Embedding = EMBEDDING
+    enabled: bool = True,
+    top_k: int = 10,
+    embedding: Embedding = EMBEDDING,
+    min_score: float | None = None,
+    scores: dict[str, float] | None = None,
 ) -> tuple[RetrievalService, InMemoryVectorStore, InMemoryKnowledgeSpaceRepository]:
-    store, spaces = InMemoryVectorStore(), InMemoryKnowledgeSpaceRepository()
+    store, spaces = InMemoryVectorStore(scores=scores), InMemoryKnowledgeSpaceRepository()
     service = RetrievalService(
-        enabled=enabled, embedding=embedding, knowledge_spaces=spaces, vector_store=store, top_k_chunks=top_k
+        enabled=enabled,
+        embedding=embedding,
+        knowledge_spaces=spaces,
+        vector_store=store,
+        top_k_chunks=top_k,
+        min_relevance_score=min_score,
     )
     return service, store, spaces
 
@@ -46,6 +55,37 @@ def test_retrieve_searches_the_space_collection_with_top_k() -> None:
     assert service.retrieve(KS_ID, "q") == ["a", "b"]
     assert store.searches == [(COLLECTION, "q", 2)]
     assert store.source_ids == {COLLECTION: ["s1", "s1", "s1"]}
+
+
+def test_chunks_below_the_minimum_score_are_left_out() -> None:
+    service, _, _ = make(min_score=0.5, scores={"above": 0.9, "equal": 0.5, "below": 0.49})
+    service.create_knowledge_space(KS_ID)
+    service.store_chunks(space(service), ["above", "equal", "below"], source_id="s1")
+
+    assert service.retrieve(KS_ID, "q") == ["above", "equal"]
+
+
+def test_nothing_is_retrieved_when_every_chunk_is_below_the_minimum_score() -> None:
+    service, _, _ = make(min_score=0.5, scores={"a": 0.2, "b": 0.1})
+    service.create_knowledge_space(KS_ID)
+    service.store_chunks(space(service), ["a", "b"], source_id="s1")
+
+    assert service.retrieve(KS_ID, "hello") is None
+
+
+def test_without_a_minimum_score_every_chunk_is_kept() -> None:
+    service, _, _ = make(min_score=None, scores={"a": 0.2, "b": -0.3})
+    service.create_knowledge_space(KS_ID)
+    service.store_chunks(space(service), ["a", "b"], source_id="s1")
+
+    assert service.retrieve(KS_ID, "hello") == ["a", "b"]
+
+
+def test_an_empty_knowledge_space_retrieves_nothing() -> None:
+    service, _, _ = make(min_score=0.5)
+    service.create_knowledge_space(KS_ID)
+
+    assert service.retrieve(KS_ID, "q") is None
 
 
 def test_disabled_or_unknown_knowledge_space_retrieves_nothing() -> None:

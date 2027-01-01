@@ -12,14 +12,22 @@ from chatterpy.conversation.application.session_service import SessionNotFoundEr
 from chatterpy.conversation.application.summarising_service import SummarisingService
 from chatterpy.conversation.domain.memory_policy import MemoryKind, MemoryPolicy
 from chatterpy.conversation.domain.message import Role
+from chatterpy.conversation.ports.retrieval import RetrievalPort
+from chatterpy.knowledge.application.retrieval_service import RetrievalService
 from chatterpy.model_gateway.ports.chat_model import ChatRole
-from tests.unit.fakes import FakeChatModel, FakeRetrieval
+from tests.unit.fakes import (
+    EMBEDDING,
+    FakeChatModel,
+    FakeRetrieval,
+    InMemoryKnowledgeSpaceRepository,
+    InMemoryVectorStore,
+)
 
 
 class Chat:
     """An AnsweringService and a SessionService on one repository, with one session to ask in."""
 
-    def __init__(self, retrieval: FakeRetrieval, policy: MemoryPolicy | None = None) -> None:
+    def __init__(self, retrieval: RetrievalPort, policy: MemoryPolicy | None = None) -> None:
         repository = InMemorySessionRepositoryAdapter()
         self.sessions = SessionService(
             system_message="sys", memory_policy=policy or MemoryPolicy(), sessions=repository, retrieval=retrieval
@@ -98,6 +106,31 @@ def test_retrieved_context_is_sent_before_the_question_and_not_stored() -> None:
     assert "documents the user added" in context.content  # the model must not take it for the user's words
     # known limitation 1: the context is for this question only
     assert chat.stored() == [(Role.USER, "question"), (Role.ASSISTANT, "Hello")]
+
+
+def test_only_a_question_close_to_the_documents_gets_their_excerpts() -> None:
+    store = InMemoryVectorStore()
+    retrieval = RetrievalService(
+        enabled=True,
+        embedding=EMBEDDING,
+        knowledge_spaces=InMemoryKnowledgeSpaceRepository(),
+        vector_store=store,
+        top_k_chunks=10,
+        min_relevance_score=0.5,
+    )
+    chat = Chat(retrieval)
+    space = retrieval.get_knowledge_space(chat.session_id)
+    assert space is not None
+    retrieval.store_chunks(space, ["chunk A", "chunk B"], source_id="s1")
+
+    store.scores = {"chunk A": 0.3, "chunk B": 0.2}
+    chat.ask("hello")
+    store.scores = {"chunk A": 0.8, "chunk B": 0.2}
+    chat.ask("about A")
+
+    greeting, question = chat.chat_model.streamed
+    assert [(m.role, m.content) for m in greeting] == [(ChatRole.SYSTEM, "sys"), (ChatRole.USER, "hello")]
+    assert question[-2].content == f"{CONTEXT_PREAMBLE}\n\nchunk A"
 
 
 def test_old_contexts_are_not_sent_again() -> None:

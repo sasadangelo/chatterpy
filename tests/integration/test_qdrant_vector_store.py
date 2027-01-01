@@ -4,11 +4,14 @@
 # -----------------------------------------------------------------------------
 """QdrantVectorStoreAdapter against a real local Qdrant storage folder, with deterministic fake embeddings."""
 
+import math
 from pathlib import Path
 
+import pytest
 from langchain_core.embeddings import DeterministicFakeEmbedding
 
 from chatterpy.knowledge.adapters.qdrant_vector_store import QdrantVectorStoreAdapter
+from chatterpy.knowledge.domain.scored_chunk import ScoredChunk
 
 SIZE = 16
 
@@ -17,6 +20,21 @@ def make(path: Path) -> QdrantVectorStoreAdapter:
     return QdrantVectorStoreAdapter(
         path=str(path), vector_size=SIZE, distance="Cosine", embeddings=DeterministicFakeEmbedding(size=SIZE)
     )
+
+
+def texts(chunks: list[ScoredChunk]) -> list[str]:
+    return [chunk.text for chunk in chunks]
+
+
+class AngleEmbeddings:
+    """EmbeddingModelPort for texts that are angles in degrees: the cosine of their difference is their similarity."""
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self.embed_query(text) for text in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        angle = math.radians(float(text)) if text.isdigit() else 0.0  # LangChain embeds a dummy text to get the size
+        return [math.cos(angle), math.sin(angle)]
 
 
 def test_nothing_is_opened_before_first_use(tmp_path: Path) -> None:
@@ -34,8 +52,24 @@ def test_chunks_are_stored_and_found_per_collection(tmp_path: Path) -> None:
         store.add_chunks("ks_two", ["Berlin is the capital of Germany"], source_id="s1")
 
         # identical text has identical fake embeddings, so it comes first
-        assert store.search("ks_one", "Rome is the capital of Italy", k=1) == ["Rome is the capital of Italy"]
-        assert store.search("ks_two", "anything", k=5) == ["Berlin is the capital of Germany"]
+        assert texts(store.search("ks_one", "Rome is the capital of Italy", k=1)) == ["Rome is the capital of Italy"]
+        assert texts(store.search("ks_two", "anything", k=5)) == ["Berlin is the capital of Germany"]
+    finally:
+        store.close()
+
+
+def test_closer_texts_have_higher_scores(tmp_path: Path) -> None:
+    store = QdrantVectorStoreAdapter(
+        path=str(tmp_path / "qdrant"), vector_size=2, distance="Cosine", embeddings=AngleEmbeddings()
+    )
+    try:
+        store.add_chunks("ks_a", ["90", "10", "60"], source_id="s1")
+
+        found = store.search("ks_a", "10", k=3)
+
+        assert texts(found) == ["10", "60", "90"]
+        expected = [1.0, math.cos(math.radians(50)), math.cos(math.radians(80))]
+        assert [chunk.score for chunk in found] == pytest.approx(expected, abs=1e-5)
     finally:
         store.close()
 
@@ -47,7 +81,7 @@ def test_two_adapters_on_the_same_folder_share_one_client(tmp_path: Path) -> Non
         first.add_chunks("ks_a", ["one"], source_id="s1")
         second.add_chunks("ks_b", ["two"], source_id="s1")
         first.close()
-        assert second.search("ks_a", "one", k=1) == ["one"]  # still open for the second adapter
+        assert texts(second.search("ks_a", "one", k=1)) == ["one"]  # still open for the second adapter
     finally:
         second.close()
 
@@ -59,7 +93,7 @@ def test_data_survives_reopening(tmp_path: Path) -> None:
 
     reopened = make(tmp_path / "qdrant")
     try:
-        assert reopened.search("ks_a", "kept", k=1) == ["kept"]
+        assert texts(reopened.search("ks_a", "kept", k=1)) == ["kept"]
     finally:
         reopened.close()
 
@@ -73,8 +107,8 @@ def test_deleted_collection_loses_its_chunks(tmp_path: Path) -> None:
         store.delete_collection("ks_b")
         store.delete_collection("ks_never_created")  # nothing to delete: no error
 
-        assert store.search("ks_b", "deleted", k=5) == []  # recreated empty on use
-        assert store.search("ks_a", "kept", k=1) == ["kept"]
+        assert texts(store.search("ks_b", "deleted", k=5)) == []  # recreated empty on use
+        assert texts(store.search("ks_a", "kept", k=1)) == ["kept"]
     finally:
         store.close()
 
@@ -100,7 +134,7 @@ def test_deleting_with_a_closed_client_releases_the_folder_again(tmp_path: Path)
     assert str(tmp_path / "qdrant") not in QdrantVectorStoreAdapter._clients
     reopened = make(tmp_path / "qdrant")
     try:
-        assert reopened.search("ks_a", "one", k=1) == []
+        assert texts(reopened.search("ks_a", "one", k=1)) == []
     finally:
         reopened.close()
 

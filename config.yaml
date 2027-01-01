@@ -102,6 +102,11 @@ rag:
   # Enabled by default: answers use the session's documents. Set to false to chat without retrieval.
   enabled: true
   top_k_chunks: 10
+  # Chunks with a similarity score below this are not given to the model, so a greeting gets no excerpts. Remove the line
+  # to keep every chunk. The value is for embeddinggemma-2:570m with Cosine, whose scores are in a narrow band: the best
+  # chunk mostly scores 0.55-0.70 for an unrelated question, 0.70-0.80 for one about the documents. Another model needs
+  # another value: see docs/Configure.md
+  min_relevance_score: 0.68
   document_chunk_size: 100
   document_chunk_overlap: 0
   qdrant_path: ~/.qdrant

@@ -50,6 +50,18 @@ def test_settings_are_read_from_the_given_file(config_path: Path) -> None:
     assert settings.rag.document_chunk_size == 100  # default for a value the file leaves out
 
 
+def test_minimum_relevance_score_is_unset_unless_the_file_sets_it(config_path: Path) -> None:
+    assert load_settings(config_path).rag.min_relevance_score is None
+
+    config_path.write_text(MINIMAL_CONFIG + "  min_relevance_score: 0.4\n")
+
+    assert load_settings(config_path).rag.min_relevance_score == 0.4
+
+
+def test_the_configuration_file_of_the_project_sets_a_minimum_relevance_score() -> None:
+    assert load_settings(bootstrap.PROJECT_ROOT / "config.yaml").rag.min_relevance_score is not None
+
+
 def test_missing_file_is_reported(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         load_settings(tmp_path / "missing.yaml")

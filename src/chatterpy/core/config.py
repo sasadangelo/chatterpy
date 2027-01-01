@@ -53,6 +53,9 @@ class RagConfig(BaseModel):
 
     enabled: bool = True  # answers use the session's documents unless disabled
     top_k_chunks: int = 10
+    # Chunks with a lower similarity score are left out; None keeps them all. The right value depends on the embedding
+    # model, so config.yaml sets it next to the model, and a file that leaves it out gets no threshold.
+    min_relevance_score: float | None = None
     document_chunk_size: int = 100
     document_chunk_overlap: int = 0
     qdrant_path: str = "~/.qdrant"
