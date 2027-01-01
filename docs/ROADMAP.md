@@ -329,7 +329,10 @@ completes it (migration steps 0.4 to 0.7).
 - settings editor
 - upload from browser
 
-### Lesson 19 — Knowledge and Identity move to Golem: from a RAG pipeline to an agentic RAG
+### After the tutorial — Knowledge and Identity move to Golem: from a RAG pipeline to an agentic RAG
+
+Not a lesson of this tutorial: this work happens in the [Golem](https://github.com/sasadangelo/golem-control-plane)
+project. The tutorial ends with lesson 18; Chatterpy then uses the Golem knowledge service through an HTTP adapter.
 
 - the Knowledge context becomes a Golem service
 - an MCP interface for agents next to the REST API

@@ -71,6 +71,9 @@ this section does not apply.
 2. If something needs the owner's decision and neither the issue nor the documents answer it, ask on the issue, with
    the options and your recommendation, and stop. Do not guess. The owner answers with the factory's trigger phrase
    ("@claude" today).
+   If the issue is too large for one pull request that the owner can review in one sitting, propose on the issue a
+   split into smaller issues, each with what to do and when it is done, and stop. The owner creates them, or answers
+   "@claude create them" and you create them in the same milestone.
 3. Work on the branch prepared for you (`claude/...` today), never on `main`. Use the Vitruvius skills for design and
    build work, but take the answers to their interview questions from the issue and the documents, not from a person.
 4. Implement, with tests, and update the documents (see above). Run every check until all pass.

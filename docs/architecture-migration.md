@@ -7,7 +7,8 @@ _Last updated: 2027-01-01_
 This plan moves Chatterpy from its current layout (version 0.2.0) to the [target architecture](architecture/README.md):
 a hexagonal backend organised by bounded context, exposing an HTTP API used by a new web frontend and by command-line
 clients. It is split into small steps. After each step the application works, the tests pass, and the change can be
-explained in one lesson of the [roadmap](ROADMAP.md).
+explained in one lesson of the [roadmap](ROADMAP.md). Steps 0 to 5 are lessons 12 to 18; step 6 is not a lesson of
+this tutorial: it happens in the Golem project, and Chatterpy only follows it.
 
 ## Current State Assessment
 
@@ -46,7 +47,7 @@ flowchart LR
     S2 --> S3["Step 3<br/>FastAPI backend<br/>Lesson 15"]
     S3 --> S4["Step 4<br/>Identity and ownership<br/>Lessons 16-17"]
     S4 --> S5["Step 5<br/>Web client shared with Golem,<br/>Streamlit removed<br/>Lesson 18"]
-    S5 --> S6["Step 6<br/>Knowledge and Identity<br/>move to Golem<br/>Lesson 19"]
+    S5 -.-> S6["Step 6<br/>Knowledge and Identity<br/>move to Golem<br/>(Golem project, not a lesson)"]
 ```
 
 ## Step 0 — Restructure without changing behaviour (Lesson 12)
@@ -258,6 +259,10 @@ the RAG API, and API contract tests pass.
 
 ## Step 4 — Identity and ownership (Lessons 16–17)
 
+Two lessons: **lesson 16, registered users**, is the `identity` context, the owner ID recorded on new data, and an API
+that requires authentication; **lesson 17, authorization and tenancy**, makes every operation check the owner, so that
+users are isolated, and prepares roles and sharing.
+
 - `identity` context: registration, login, password hashing (pwdlib, Argon2), token issuing and checking (PyJWT).
   Built to be extracted and reused by Golem and other projects
   ([ADR-015](architecture/decisions.md#adr-015--identity-is-self-contained-ready-to-be-extracted-and-reused)): its own
@@ -284,7 +289,12 @@ Chatterpy module, and registers and logs in a user.
 **Done when:** all user job stories in the [requirements](requirements/job-stories.md) are possible from the web
 client.
 
-## Step 6 — Knowledge and Identity move to Golem (Lesson 19)
+## Step 6 — Knowledge and Identity move to Golem (Golem project)
+
+Not a lesson of this tutorial and not work for this repository: the knowledge service, its MCP interface and the
+`identity` package are built in the Golem project, where they are planned and released. Chatterpy's part is to use
+them once they exist: an HTTP adapter for its `RetrievalPort`, and the `identity` package in place of its own context.
+It is described here because the design of steps 2 to 4 prepares it.
 
 - Extract the `knowledge` context into a service next to the [Golem Control Plane](https://github.com/sasadangelo/golem-control-plane), with Qdrant in server
   mode ([ADR-014](architecture/decisions.md#adr-014--knowledge-is-designed-to-become-a-golem-platform-service)).
@@ -328,13 +338,13 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 
 ## Risks
 
-| Risk                                                                            | Mitigation                                                                                                                  |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Step 0 changes many files at once and breaks behaviour without anyone noticing. | Characterisation tests first (0.1); one sub-step per commit; run the three applications after each.                         |
-| The tutorial articles refer to today's file paths.                              | Tag a release at each stage: lesson 11 points to v0.2.0, lesson 12 to v0.4.0 (end of step 0), lesson 13 to v0.5.0 (step 1). |
-| Moving retrieved context out of the history (0.6) changes answers.              | It is the intended fix of known limitation 1; record it in the change log of the requirements.                              |
-| Qdrant local mode does not support several backend workers.                     | Run one worker until Qdrant server mode is configured (ADR-011).                                                            |
-| Streamlit must keep working while the backend changes.                          | It calls the same application services as the API, and is covered by the same service tests.                                |
+| Risk                                                                            | Mitigation                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Step 0 changes many files at once and breaks behaviour without anyone noticing. | Characterisation tests first (0.1); one sub-step per commit; run the three applications after each.                                                                                                        |
+| The tutorial articles refer to today's file paths.                              | Tag a release at each stage: lesson 11 points to v0.2.0, lesson 12 to v0.4.0 (end of step 0), lesson 13 to v0.5.0 (step 1); lessons 14 to 18 will be v0.6.0 to v0.9.0 and v1.0.0, the end of the tutorial. |
+| Moving retrieved context out of the history (0.6) changes answers.              | It is the intended fix of known limitation 1; record it in the change log of the requirements.                                                                                                             |
+| Qdrant local mode does not support several backend workers.                     | Run one worker until Qdrant server mode is configured (ADR-011).                                                                                                                                           |
+| Streamlit must keep working while the backend changes.                          | It calls the same application services as the API, and is covered by the same service tests.                                                                                                               |
 
 ## Change Log
 
@@ -355,3 +365,4 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | 1.3     | 2026-12-12 | Step 1 done: SQLite persistence through SQLAlchemy and Alembic, `Source` entity, duplicates refused, sources listed                                              |
 | 1.4     | 2027-01-01 | Step 1 released as 0.5.0 (lesson 13); the tokenizer is loaded at the first import and cached in `~/.chatterpy/tiktoken`                                          |
 | 1.5     | 2027-01-01 | Step 2: relevance threshold for retrieval done (`rag.min_relevance_score`, first half of known limitation 12)                                                    |
+| 1.6     | 2027-01-01 | Step 4 split into lesson 16 (registered users) and lesson 17 (authorization and tenancy); step 6 is not a lesson: it happens in the Golem project                |
