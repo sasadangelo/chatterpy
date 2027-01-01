@@ -325,13 +325,13 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 
 ## Risks
 
-| Risk                                                                            | Mitigation                                                                                          |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Step 0 changes many files at once and breaks behaviour without anyone noticing. | Characterisation tests first (0.1); one sub-step per commit; run the three applications after each. |
-| The tutorial articles refer to today's file paths.                              | Tag a release at each stage: lesson 11 points to v0.2.0, lesson 12 to v0.4.0 (end of step 0).       |
-| Moving retrieved context out of the history (0.6) changes answers.              | It is the intended fix of known limitation 1; record it in the change log of the requirements.      |
-| Qdrant local mode does not support several backend workers.                     | Run one worker until Qdrant server mode is configured (ADR-011).                                    |
-| Streamlit must keep working while the backend changes.                          | It calls the same application services as the API, and is covered by the same service tests.        |
+| Risk                                                                            | Mitigation                                                                                                                  |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Step 0 changes many files at once and breaks behaviour without anyone noticing. | Characterisation tests first (0.1); one sub-step per commit; run the three applications after each.                         |
+| The tutorial articles refer to today's file paths.                              | Tag a release at each stage: lesson 11 points to v0.2.0, lesson 12 to v0.4.0 (end of step 0), lesson 13 to v0.5.0 (step 1). |
+| Moving retrieved context out of the history (0.6) changes answers.              | It is the intended fix of known limitation 1; record it in the change log of the requirements.                              |
+| Qdrant local mode does not support several backend workers.                     | Run one worker until Qdrant server mode is configured (ADR-011).                                                            |
+| Streamlit must keep working while the backend changes.                          | It calls the same application services as the API, and is covered by the same service tests.                                |
 
 ## Change Log
 
@@ -350,3 +350,4 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | 1.1     | 2026-12-12 | Step 2 adds a token budget for the prompt (P12, known limitation 13)                                                                                             |
 | 1.2     | 2026-12-12 | Step 0.7 done: Session aggregate, `SessionRepositoryPort`, selection in the interfaces, knowledge space deleted with its session. Step 0 complete: release 0.4.0 |
 | 1.3     | 2026-12-12 | Step 1 done: SQLite persistence through SQLAlchemy and Alembic, `Source` entity, duplicates refused, sources listed                                              |
+| 1.4     | 2027-01-01 | Step 1 released as 0.5.0 (lesson 13); the tokenizer is loaded at the first import and cached in `~/.chatterpy/tiktoken`                                          |
