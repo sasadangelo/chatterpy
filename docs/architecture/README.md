@@ -1,6 +1,6 @@
 # Architecture — Chatterpy
 
-_Last updated: 2026-12-12_
+_Last updated: 2027-01-01_
 
 ## Overview
 
@@ -125,12 +125,15 @@ This architecture changed two points of the [domain design](../domain-design/REA
 - The Workspace aggregate leaves the backend; Session becomes an aggregate root, owned by a User (ADR-004, ADR-010).
 - Messages become a domain value object of their own instead of LangChain types (ADR-007); with migration step 0.6
   the Model Gateway gets its own ChatMessage, so that it depends on no other context (domain design version 0.5).
+- With persistence (ADR-009) and ingestion statuses (ADR-012), Source becomes an entity of the KnowledgeSpace
+  aggregate, with its own status and its chunks identified by its ID (domain design version 0.7).
 
 ## Change Log
 
-| Version | Date       | Change                                                                                                                                                              |
-| ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0.1     | 2026-12-05 | Initial target architecture: hexagonal, by component, API-first backend                                                                                             |
-| 0.2     | 2026-12-07 | Naming: ports end in `Port`, adapters in `Adapter`                                                                                                                  |
-| 0.3     | 2026-12-07 | Golem alignment: Chat API follows Golem's contract over WebSocket (ADR-013); Knowledge designed to become a Golem service (ADR-014); Identity extractable (ADR-015) |
-| 0.4     | 2026-12-12 | Migration step 0.6: the Model Gateway has its own ChatMessage in `model_gateway/domain/`; ADR-007 updated; layer map shows each context's domain                    |
+| Version | Date       | Change                                                                                                                                                                                                   |
+| ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.1     | 2026-12-05 | Initial target architecture: hexagonal, by component, API-first backend                                                                                                                                  |
+| 0.2     | 2026-12-07 | Naming: ports end in `Port`, adapters in `Adapter`                                                                                                                                                       |
+| 0.3     | 2026-12-07 | Golem alignment: Chat API follows Golem's contract over WebSocket (ADR-013); Knowledge designed to become a Golem service (ADR-014); Identity extractable (ADR-015)                                      |
+| 0.4     | 2026-12-12 | Migration step 0.6: the Model Gateway has its own ChatMessage in `model_gateway/domain/`; ADR-007 updated; layer map shows each context's domain                                                         |
+| 0.5     | 2027-01-01 | Migration step 1: ADR-009 implemented (one database, tables per context, migrations at start); ADR-011 source ID in each chunk; ADR-012 statuses in use, stale runs; dependency rule 8; Source an entity |

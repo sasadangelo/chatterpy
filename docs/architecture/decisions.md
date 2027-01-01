@@ -85,11 +85,21 @@ over a WebSocket, as in Golem.
 
 ## ADR-009 — Persistence through repository ports: SQLite first, PostgreSQL later
 
-- **Context:** sessions and messages are lost on restart (roadmap step 1).
+**Status:** Implemented in migration step 1 ([database design](../db-design.md)).
+
+- **Context:** sessions and messages were lost on restart (roadmap step 1).
 - **Decision:** each context defines repository ports for its aggregates (`SessionRepositoryPort`,
-  `KnowledgeSpaceRepositoryPort`, `SourceRepositoryPort`, later `UserRepositoryPort`). The first adapter uses SQLite; an in-memory
-  adapter serves tests.
-- **Consequences:** moving to PostgreSQL is a new adapter plus a data migration. Schema design follows with `/db-design`.
+  `KnowledgeSpaceRepositoryPort`, `SourceRepositoryPort`, later `UserRepositoryPort`). The adapters use SQLAlchemy 2
+  (sync) on one SQLite file shared by the contexts; in-memory adapters serve tests.
+  - Each context declares its own tables in its adapters, with its own declarative base, so no foreign key crosses
+    two contexts: a session knows its knowledge space by UUID only.
+  - Alembic migrations (`migrations/`) cover the tables of every context. The composition root upgrades the database
+    when a process starts, so the chat, the GUI and DataWaeve never meet an old schema.
+  - SQLite runs with foreign keys on and in WAL mode, so several processes can use the file at the same time.
+- **Consequences:** moving to PostgreSQL is a new URL and driver, with the same adapters and migrations, plus a data
+  migration. A context extracted into its own service (step 6) takes its tables and its part of the migrations with
+  it. Each repository call is its own transaction: operations that span two aggregates (creating or deleting a
+  session and its knowledge space) are eventually consistent, as the domain design accepts.
 
 ## ADR-010 — Identity is a fourth bounded context; ownership is checked in application services
 
@@ -106,7 +116,8 @@ over a WebSocket, as in Golem.
 - **Decision:** Knowledge defines a `VectorStorePort` (add chunks, search, delete collection). `QdrantVectorStoreAdapter`
   is one adapter. Only the backend process opens it; DataWaeve goes through the RAG API.
 - **Consequences:** the lock conflict disappears. Running the backend with several workers requires Qdrant in server
-  mode, which is a configuration of the same adapter.
+  mode, which is a configuration of the same adapter. Each chunk records the ID of its source in its payload (since
+  step 1), so one document can be removed from a knowledge space without touching the others (step 3).
 
 ## ADR-012 — Long ingestions run as background jobs with a status
 
@@ -115,6 +126,10 @@ over a WebSocket, as in Golem.
   process it in a background task that sets `ready` or `failed`. Clients poll or list sources to follow progress.
 - **Consequences:** the `sources.status` column of the roadmap is used from the start. The first implementation can use
   FastAPI background tasks; a job queue is not needed yet.
+- **Status:** the Source statuses exist since migration step 1, with ingestion still running in the caller's process.
+  A process stopped during an ingestion leaves its source pending
+  ([known limitation 14](../requirements/README.md#known-limitations)); the background jobs must detect such stale
+  runs and mark them failed.
 
 ## ADR-013 — The Chat API follows Golem's conversation contract
 

@@ -91,8 +91,14 @@ A port's name ends in `Port`; an adapter's name ends in `Adapter` and starts wit
 6. `clients/` never import backend code.
 7. `identity` imports no other context and no context imports it: the others know a user only by an owner ID
    ([ADR-015](decisions.md#adr-015--identity-is-self-contained-ready-to-be-extracted-and-reused)).
+8. Only `bootstrap.py` runs the database migrations; `migrations` imports the table declarations of each context's
+   adapters, and no context imports `migrations`
+   ([ADR-009](decisions.md#adr-009--persistence-through-repository-ports-sqlite-first-postgresql-later)).
 
-These rules can be checked automatically with `import-linter` contracts in the pre-commit configuration.
+The `import-linter` contracts of `pyproject.toml` (17 today, run in pre-commit) check rules 3, 4 and 8, and part of
+rules 1 and 2: the layers of each context, and no LangChain, Qdrant, SQLAlchemy or Alembic outside the adapters. Rule 5
+(no interface builds an adapter), the rest of rules 1 and 2, and rules 6 and 7, which wait for `clients/` and
+`identity`, are not checked yet.
 
 ## Request Flow: Send a Message
 
