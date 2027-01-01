@@ -1,0 +1,56 @@
+# Publishes a release when the owner merges a release pull request (branch claude/release-vX.Y.Z): an annotated tag
+# vX.Y.Z on the merge commit and a GitHub release "X.Y.Z ChatterPy" with the notes of docs/releases/vX.Y.Z.md.
+name: Release
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: >-
+      github.event.pull_request.merged == true &&
+      startsWith(github.event.pull_request.head.ref, 'claude/release-v') &&
+      github.event.pull_request.merged_by.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+
+      - name: Read the version
+        id: version
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          version="$(grep -m1 '^version = ' pyproject.toml | cut -d'"' -f2)"
+          if [ "claude/release-v$version" != "$HEAD_REF" ]; then
+            echo "pyproject.toml says $version, but the branch is $HEAD_REF" >&2
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "Tag v$version already exists" >&2
+            exit 1
+          fi
+          test -f "docs/releases/v$version.md" || { echo "docs/releases/v$version.md is missing" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Tag and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          OWNER_NAME: ${{ github.event.pull_request.merged_by.login }}
+        run: |
+          title="$(head -n1 "docs/releases/v$VERSION.md" | sed 's/^# *//')"
+          git config user.name "$OWNER_NAME"
+          git config user.email "${OWNER_NAME}@users.noreply.github.com"
+          git tag -a "v$VERSION" -m "Chatterpy $VERSION: $title"
+          git push origin "v$VERSION"
+          tail -n +2 "docs/releases/v$VERSION.md" | sed '/./,$!d' > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" --verify-tag --title "$VERSION ChatterPy" --notes-file "$RUNNER_TEMP/notes.md"
