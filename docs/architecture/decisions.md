@@ -95,7 +95,8 @@ over a WebSocket, as in Golem.
     two contexts: a session knows its knowledge space by UUID only.
   - Alembic migrations (`migrations/`) cover the tables of every context. The composition root upgrades the database
     when a process starts, so the chat, the GUI and DataWaeve never meet an old schema.
-  - SQLite runs with foreign keys on and in WAL mode, so several processes can use the file at the same time.
+  - SQLite runs with foreign keys on and in WAL mode, so several processes can use the file at the same time. Only the
+    migrations turn foreign keys off, because SQLite changes a table by dropping the old copy of it.
 - **Consequences:** moving to PostgreSQL is a new URL and driver, with the same adapters and migrations, plus a data
   migration. A context extracted into its own service (step 6) takes its tables and its part of the migrations with
   it. Each repository call is its own transaction: operations that span two aggregates (creating or deleting a

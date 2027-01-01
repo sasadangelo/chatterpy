@@ -228,6 +228,12 @@ limitation 1 is closed.
   retrieval logs how many chunks it kept and the best score. `config.yaml` sets 0.68, measured with
   `embeddinggemma-2:570m` and cosine ([how it was chosen](Configure.md#minimum-relevance-score)); a file without the
   setting keeps every chunk.
+- Default session name and documents from the CLI (known limitation 7). **Done:** the default name is "New chat", and
+  Alembic revision `0002` renames the sessions still called "Nuova chat", which keep taking their name from the first
+  message; migrations run with foreign keys off, or SQLite would delete the messages of a table it copies. `/add` in the
+  chat CLI (`interfaces/cli/add_documents.py`) adds a PDF file, a folder or a Wikipedia page to the current session;
+  finding the PDF files at a path is shared with DataWaeve (`interfaces/pdf_files.py`). It is the last feature of the
+  chat CLI, replaced in step 3.
 - Token budget for the prompt (P12, known limitation 13): `ChatModelPort` gains `count_tokens(messages)`, since each
   provider has its own tokenizer, and the session's model settings carry its context size. The budget is the context
   size minus the room for the answer (max tokens), the system message and the retrieved context. After the memory
@@ -368,3 +374,4 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | 1.5     | 2027-01-01 | Step 2: relevance threshold for retrieval done (`rag.min_relevance_score`, first half of known limitation 12)                                                    |
 | 1.6     | 2027-01-01 | Step 4 split into lesson 16 (registered users) and lesson 17 (authorization and tenancy); step 6 is not a lesson: it happens in the Golem project                |
 | 1.7     | 2027-01-01 | Step 5: the web client starts in `clients/web/` of this repository and moves to its own repository later                                                         |
+| 1.8     | 2027-01-01 | Step 2: default session name "New chat" (known limitation 7) and `/add` in the chat CLI done                                                                     |

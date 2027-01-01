@@ -76,7 +76,7 @@ the one I need without reading IDs.
 
 **Acceptance criteria:**
 
-- **Given** a new session, **When** I have not written anything yet, **Then** it has a default name.
+- **Given** a new session, **When** I have not written anything yet, **Then** it is called "New chat".
 - **Given** a session with the default name, **When** I send my first message, **Then** the session takes the first
   40 characters of that message as its name, with whitespace normalised, trailing punctuation removed, and "..."
   added if the message was longer.
@@ -85,7 +85,9 @@ the one I need without reading IDs.
 
 **Edge cases / notes:**
 
-- The default name is "Nuova chat" (known limitation 7).
+- The name from the first message is in the language of the conversation; the default name is in the language of the
+  interface. Until migration step 2 it was "Nuova chat" (known limitation 7): a session still called so is renamed
+  "New chat", and takes its name from its first message like any other.
 
 ### JS-006 — See all sessions and which one is current
 
@@ -175,6 +177,30 @@ that** the answers in that session can use its content.
 - **Given** a page already in the session, **When** I ingest it again, even with its URL spelled differently (mobile
   site, encoded title, fragment), **Then** I see that it is already there.
 
+### JS-026 — Add documents to the current session (CLI)
+
+**When** I chat in the terminal and want the model to answer from my own documents, **I want to** add them with a
+command, **so that** I do not have to leave the chat for the GUI or DataWaeve.
+
+**Acceptance criteria:**
+
+- **Given** RAG is enabled, **When** I run `/add` with the path of a PDF file, **Then** its text is stored in the current
+  session's knowledge space, and I see how many chunks were stored.
+- **Given** a folder, **When** I run `/add` with its path, **Then** each PDF file in it (not in its subfolders) is added
+  as a document of its own, and I see the outcome of each.
+- **Given** the URL of a Wikipedia page, **When** I run `/add` with it, **Then** the page is added as in the GUI (JS-010).
+- **Given** a document already in the session, **When** I add it again, **Then** I see that it is already there and
+  nothing is stored for it.
+- **Given** a path that does not exist, is not a PDF or cannot be read, a folder with no PDF files, or a URL that is not
+  a Wikipedia page, **When** I run `/add` with it, **Then** I see what is wrong, and the chat goes on.
+- **Given** RAG is disabled, **When** I run `/add`, **Then** nothing is stored and I see how to enable RAG.
+
+**Edge cases / notes:**
+
+- `/add` alone shows how to use it. A path can have spaces, with or without quotes, and start with `~`.
+- The rules and the messages are those of the GUI and DataWaeve (JS-009, JS-010, JS-018).
+- It is the last feature of the chat CLI, which the `golem` CLI replaces in migration step 3.
+
 ### JS-011 — Get answers grounded on the session's documents
 
 **When** I ask about something contained in the documents of the current session, **I want to** the answer to use
@@ -242,7 +268,7 @@ can continue a conversation where I left it.
   each document with its name, its kind and its status: ready with its number of chunks, failed with the reason, or
   being ingested.
 - **Given** a session without documents, **When** I list them, **Then** I see that there are none, and how to add
-  some.
+  some (`/add` in the CLI, the upload controls in the GUI).
 - **Given** two sessions, **When** I list the documents of one, **Then** I do not see those of the other.
 
 **Edge cases / notes:**
@@ -335,7 +361,8 @@ configuration, **so that** every session follows the same instructions.
 - **Given** a PDF file already in the session, even with another name, **When** I run DataWaeve, **Then** it reports
   the file as already there and stores nothing for it.
 - **Given** a path that does not exist or is not a PDF, or a folder with no PDF files, **When** I run DataWaeve,
-  **Then** it reports the problem for that path and goes on with the others.
+  **Then** it reports the problem for that path and goes on with the others; a PDF file that cannot be read is
+  reported in the same way.
 - **Given** no `--session`, **When** I run DataWaeve, **Then** it refuses to run, so documents never go into a shared
   collection.
 - **Given** a chatbot process is holding the vector store, **When** I run DataWaeve, **Then** it exits with an error
@@ -373,7 +400,7 @@ off, **so that** I control the quality of the context given to the model.
 
 - **Given** a configuration without `rag.enabled`, **When** the chatbot runs, **Then** RAG is enabled.
 - **Given** `rag.enabled: false`, **When** the chatbot runs, **Then** no retrieval happens and no document can be added
-  from the GUI or with DataWaeve.
+  from the CLI, the GUI or with DataWaeve.
 - **Given** RAG settings, **When** documents are ingested, **Then** they are split into chunks of the configured size
   and overlap, and embedded with the configured embedding model.
 - **Given** RAG settings, **When** a question is asked, **Then** at most the configured number of chunks is retrieved,

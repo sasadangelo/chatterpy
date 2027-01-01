@@ -19,7 +19,7 @@ in the [roadmap](../ROADMAP.md).
 | Document                      | What it contains                                                   |
 | ----------------------------- | ------------------------------------------------------------------ |
 | [Actors](actors.md)           | Who and what interacts with Chatterpy                              |
-| [Job stories](job-stories.md) | What each actor needs to do, with acceptance criteria (JS-001–025) |
+| [Job stories](job-stories.md) | What each actor needs to do, with acceptance criteria (JS-001–026) |
 | [Constraints](constraints.md) | Business constraints, non-functional requirements, out of scope    |
 
 ## Summary
@@ -27,8 +27,8 @@ in the [roadmap](../ROADMAP.md).
 | Item                 | Count                           |
 | -------------------- | ------------------------------- |
 | Actors               | 6 (2 human, 4 external systems) |
-| Job stories          | 25 (14 User, 11 Operator)       |
-| Acceptance criteria  | 88                              |
+| Job stories          | 26 (15 User, 11 Operator)       |
+| Acceptance criteria  | 94                              |
 | Business constraints | 9                               |
 | Known limitations    | 14                              |
 
@@ -60,7 +60,8 @@ candidate for a fix or a roadmap item.
    removing one comes with the RAG API (step 3)._
 7. **Default session name is in Italian.** New sessions are called "Nuova chat" while the rest of the interface is in
    English (JS-005). _Decided: names follow the language of the conversation. The name from the first message already
-   does; the default, before any message, becomes "New chat", in the language of the interface (lesson 14, #3)._
+   does; the default, before any message, is in the language of the interface. Fixed in migration step 2: the default
+   is "New chat", and the sessions still called "Nuova chat" are renamed when the database is upgraded._
 8. **The GUI deletes without confirmation.** The CLI asks for confirmation before deleting a session; the GUI does
    not (JS-008).
 9. **Provider errors stop the CLI.** If the model provider is unreachable or fails during an answer, the CLI exits
@@ -105,3 +106,4 @@ _None at the moment._
 | 0.9     | 2027-01-01 | Aligned with the code after migration step 1: JS-023–025 added; JS-002, 004, 008–011, 013, 018, 020 and constraints 1, 4, 5, 7–9 updated; durability requirement; known limitation 14; two open questions settled |
 | 1.0     | 2027-01-01 | Known limitation 12 half fixed by the relevance threshold of migration step 2; JS-011 and JS-020: an unrelated question gets no context                                                                           |
 | 1.1     | 2027-01-01 | Open questions settled: session names follow the language of the conversation, the default becomes "New chat" (known limitation 7); the CLI adds documents too (lesson 14, #3)                                    |
+| 1.2     | 2027-01-01 | Known limitation 7 fixed: the default session name is "New chat" (JS-005); JS-026: documents added from the CLI with `/add`; JS-018, JS-020, JS-024, constraints 3 and 7 and the localisation requirement updated |
