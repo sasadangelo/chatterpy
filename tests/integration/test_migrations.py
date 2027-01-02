@@ -17,11 +17,12 @@ from sqlalchemy.orm import sessionmaker
 
 from chatterpy import migrations
 from chatterpy.conversation.adapters.sqlalchemy_session_repository import SqlAlchemySessionRepositoryAdapter
+from chatterpy.conversation.application.session_service import SessionService
 from chatterpy.conversation.domain.decoding_parameters import DecodingParameters
 from chatterpy.conversation.domain.memory_policy import MemoryPolicy
 from chatterpy.conversation.domain.session_settings import SessionSettings
 from chatterpy.core.database import create_database_engine, schema_change
-from tests.unit.fakes import SETTINGS
+from tests.unit.fakes import SETTINGS, FakeChatModelFactory, FakeRetrieval
 
 
 def upgraded(tmp_path: Path) -> Engine:
@@ -52,9 +53,9 @@ def database_of_version_0_5(tmp_path: Path) -> Engine:
     return engine
 
 
-def session_repository(engine: Engine) -> SqlAlchemySessionRepositoryAdapter:
+def session_repository(engine: Engine, defaults: SessionSettings = SETTINGS) -> SqlAlchemySessionRepositoryAdapter:
     return SqlAlchemySessionRepositoryAdapter(
-        sessionmaker(bind=engine, expire_on_commit=False), default_settings=SETTINGS, memory_policy=MemoryPolicy()
+        sessionmaker(bind=engine, expire_on_commit=False), default_settings=defaults, memory_policy=MemoryPolicy()
     )
 
 
@@ -169,15 +170,49 @@ def test_existing_sessions_follow_the_defaults_until_their_settings_change(tmp_p
     assert stored_settings(engine) == [(None,) * 10] * 2  # saving the session does not freeze the defaults
 
     new_defaults = replace(SETTINGS, model="newer")
-    sessions = SqlAlchemySessionRepositoryAdapter(
-        sessionmaker(bind=engine, expire_on_commit=False), default_settings=new_defaults, memory_policy=MemoryPolicy()
-    )
+    sessions = session_repository(engine, new_defaults)
     session = sessions.get("s-named")
     assert session is not None and session.settings == new_defaults
     session.change_parameter("top_k", 20)
     sessions.save(session)
     stored = ("ollama", "newer", "sys", 1, 0.9, None, 20, None, None, None)
     assert stored_settings(engine) == [(None,) * 10, stored]
+
+
+ALL_DEFAULTS = replace(SETTINGS, parameters=DecodingParameters(0.9, 500, 40, 0.8, 1.1, 8192))
+
+
+@pytest.mark.parametrize(
+    ("operation", "arguments"),
+    [
+        ("choose_model", ("ollama", "m")),
+        *[("change_parameter", parameter) for parameter in ALL_DEFAULTS.parameters.as_dict().items()],
+        ("change_system_message", ("sys",)),
+        ("use_documents", (True,)),
+    ],
+)
+def test_a_setting_changed_to_the_value_of_its_default_is_stored_with_all_the_others(
+    tmp_path: Path, operation: str, arguments: tuple[object, ...]
+) -> None:
+    engine = database_of_version_0_5(tmp_path)
+    migrations.upgrade(engine)
+    configured: dict[str, object] = dict(ALL_DEFAULTS.parameters.as_dict())
+    service = SessionService(
+        default_settings=ALL_DEFAULTS,
+        memory_policy=MemoryPolicy(),
+        sessions=session_repository(engine, ALL_DEFAULTS),
+        retrieval=FakeRetrieval(),
+        chat_models=FakeChatModelFactory(parameters={"m": configured}),
+    )
+
+    getattr(service, operation)("s-named", *arguments)
+
+    stored = ("ollama", "m", "sys", 1, 0.9, 500, 40, 0.8, 1.1, 8192)
+    assert stored_settings(engine) == [(None,) * 10, stored]
+    # the file has another default at the next start: the session keeps what the person chose
+    session = session_repository(engine, replace(ALL_DEFAULTS, model="newer")).get("s-named")
+    assert session is not None and session.settings == ALL_DEFAULTS
+    assert [message.content for message in session.conversation.get_full_history()] == ["What is RAG?"]
 
 
 @pytest.mark.parametrize(

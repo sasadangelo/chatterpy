@@ -124,6 +124,31 @@ def test_settings_survive_a_restart_and_a_change_of_the_defaults(
     assert other.settings == SETTINGS
 
 
+def test_saving_the_settings_leaves_the_name_and_the_history_alone(
+    sessions: SqlAlchemySessionRepositoryAdapter,
+) -> None:
+    session = session_with(("q1", "a1"))
+    sessions.save(session)
+    in_another_window = sessions.get(session.id)
+    assert in_another_window is not None
+    session.rename("Renamed")
+    session.conversation.add_message(Message(Role.USER, "q2"))
+    sessions.save(session)
+
+    in_another_window.change_parameter("top_k", 20)
+    sessions.save_settings(in_another_window)
+
+    loaded = sessions.get(session.id)
+    assert loaded is not None and (loaded.name, loaded.settings.parameters.top_k) == ("Renamed", 20)
+    assert history(loaded) == [(Role.USER, "q1"), (Role.ASSISTANT, "a1"), (Role.USER, "q2")]
+
+
+def test_saving_the_settings_of_a_deleted_session_does_not_add_it(sessions: SqlAlchemySessionRepositoryAdapter) -> None:
+    sessions.save_settings(session_with())
+
+    assert sessions.list() == []
+
+
 def test_timestamps_come_back_in_utc(sessions: SqlAlchemySessionRepositoryAdapter) -> None:
     saved = Session(settings=SETTINGS, memory_policy=POLICY, created_at=datetime(2026, 12, 12, 10, 30, tzinfo=UTC))
     sessions.save(saved)

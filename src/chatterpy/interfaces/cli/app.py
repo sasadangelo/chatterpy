@@ -65,7 +65,7 @@ print("  /clear       - Clear current conversation")
 print("  /add         - Add documents to the current session: /add <PDF file, folder or Wikipedia URL>")
 print("  /sources     - List the documents of the current session")
 print("  /settings    - Show the settings of the current session")
-print("  /model       - Choose the model of the current session")
+print("  /model       - Choose the model of the current session from a list, or by its number: /model <number>")
 print("  /temperature, /max_tokens, /top_k, /top_p, /repeat_penalty, /context_size")
 print("               - Change a parameter of the model in the current session: /temperature <number>")
 print("  /system      - Change the system message of the current session: /system <instructions>")
@@ -104,10 +104,13 @@ def print_sources() -> None:
 def choose_number(prompt: str, count: int, what: str) -> int | None:
     """Ask for a number from 1 to count, and return its index from 0; None if cancelled or invalid."""
     choice = input(f"\n{prompt} (or press Enter to cancel): ").strip()
-    if not choice:
-        return None
+    return parse_number(choice, count, what) if choice else None
+
+
+def parse_number(text: str, count: int, what: str) -> int | None:
+    """The index from 0 of a number from 1 to count; None, after printing why, if it is invalid."""
     try:
-        idx = int(choice) - 1
+        idx = int(text) - 1
     except ValueError:
         print("✗ Invalid input")
         return None
@@ -125,15 +128,24 @@ def choose_session(prompt: str) -> Session | None:
     return sessions[idx] if idx is not None else None
 
 
-def choose_model() -> None:
-    """Print the numbered models, marking the one of the selected session, and change it to the chosen one."""
-    current = session_service.get_session(Selection.session_id).settings
+def choose_model(number: str) -> None:
+    """
+    Change the model of the selected session to the one with this number.
+
+    Args:
+        number: The number written after ``/model``; if empty, the numbered models are printed and it is asked for
+    """
     models: list[ModelSettings] = session_service.available_models()
-    print("\nAvailable models:")
-    for i, model in enumerate(models, 1):
-        marker = "*" if (model.provider, model.model) == (current.provider, current.model) else " "
-        print(f"  {i}. {marker} {model.model} ({model.provider})")
-    idx: int | None = choose_number("Enter the number of the model for this session", len(models), "model")
+    idx: int | None
+    if number:
+        idx = parse_number(number, len(models), "model")
+    else:
+        current = session_service.get_session(Selection.session_id).settings
+        print("\nAvailable models:")
+        for i, model in enumerate(models, 1):
+            marker = "*" if (model.provider, model.model) == (current.provider, current.model) else " "
+            print(f"  {i}. {marker} {model.model} ({model.provider})")
+        idx = choose_number("Enter the number of the model for this session", len(models), "model")
     if idx is None:
         return
     try:
@@ -205,8 +217,8 @@ def handle_command(command: str) -> None:
         )
         print(f"\nSettings of this session:\n{shown}\n")
 
-    elif cmd == "/model":
-        choose_model()
+    elif name == "/model":
+        choose_model(argument)
 
     elif name in PARAMETER_COMMANDS:
         print_outcome(*change_parameter(session_service, Selection.session_id, name.removeprefix("/"), argument))

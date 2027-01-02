@@ -26,7 +26,8 @@ class SqlAlchemySessionRepositoryAdapter:
     that are not stored yet; a history shorter than the stored one was cleared, and is stored again from the start.
 
     A session created before sessions had settings has none stored, and gets the defaults each time it is loaded. Its
-    settings are stored when one of them is changed, so until then it follows the defaults of the configuration.
+    settings are stored when a person changes one of them, even to the value it already has, so until then it follows
+    the defaults of the configuration.
     """
 
     def __init__(
@@ -66,6 +67,13 @@ class SqlAlchemySessionRepositoryAdapter:
                 db.execute(delete(MessageDAO).where(MessageDAO.session_id == dao.id))
                 stored = 0
             db.add_all(_to_dao(dao.id, message) for message in history[stored:])
+
+    def save_settings(self, session: Session) -> None:
+        with self._session_factory.begin() as db:
+            dao: SessionDAO | None = db.scalar(select(SessionDAO).where(SessionDAO.public_id == session.id))
+            if dao is not None:
+                _store_settings(dao, session.settings)
+                dao.updated_at = datetime.now(UTC)
 
     def get(self, session_id: str) -> Session | None:
         with self._session_factory() as db:

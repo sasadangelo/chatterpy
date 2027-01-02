@@ -91,7 +91,9 @@ A port's name ends in `Port`; an adapter's name ends in `Adapter` and starts wit
 3. A context uses another context only through that context's `ports` or application services, never its `domain`
    internals or `adapters`.
 4. Only `adapters` import LangChain, Qdrant, SQLAlchemy/sqlite3, Wikipedia-API or pypdf.
-5. Only `bootstrap.py` builds concrete adapters.
+5. Only `bootstrap.py` builds concrete adapters, with one exception: `LangChainChatModelFactoryAdapter`, which
+   `bootstrap.py` builds, creates the chat model adapters while the application runs, when a session first needs them
+   ([ADR-006](decisions.md#adr-006--chat-models-are-created-per-session-settings)).
 6. `clients/` never import backend code.
 7. `identity` imports no other context and no context imports it: the others know a user only by an owner ID
    ([ADR-015](decisions.md#adr-015--identity-is-self-contained-ready-to-be-extracted-and-reused)).

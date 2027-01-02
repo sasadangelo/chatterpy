@@ -51,8 +51,8 @@ models:
 ### Settings of a Session
 
 Each session has its own model, decoding parameters, system message and RAG switch. A new session copies the defaults of
-this file and keeps them; sessions created before version 0.6.0 follow the file until you change one of their settings.
-In the CLI:
+this file and keeps them; sessions created before version 0.6.0 follow the file until you set one of their settings, even
+to the value it already has, and then keep them all. In the CLI:
 
 | Command                 | What it does                                                                                                    |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -62,8 +62,8 @@ In the CLI:
 | `/system <text>`        | Changes the system message                                                                                      |
 | `/rag on` `/rag off`    | Uses the documents of the session in the answers, or not                                                        |
 
-A change applies from the next question, and only to that session. To go back to the parameters of the file, choose the same
-model again with `/model`.
+`/model 2` chooses the second model of the list without showing it. A change applies from the next question, and only to
+that session. To go back to the parameters of the file, choose the same model again with `/model`.
 
 ### Decoding Parameters
 

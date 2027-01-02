@@ -61,6 +61,30 @@ def test_the_model_stays_when_the_choice_is_cancelled_or_wrong(
     assert "Model: llama3.1:latest" in output_of(cli, capsys, "/settings")
 
 
+def test_choose_a_model_by_its_number_on_the_same_line(cli: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
+    shown = output_of(cli, capsys, "/model 2")
+
+    assert shown == "✓ Model of this session: mistral:latest (ollama), temperature 0.3\n"  # no list, no question
+    assert "Model: mistral:latest (ollama)\n" in output_of(cli, capsys, "/settings")
+
+
+@pytest.mark.parametrize(
+    ("command", "message"),
+    [
+        ("/model 0", "✗ Invalid model number\n"),
+        ("/model 3", "✗ Invalid model number\n"),
+        ("/model x", "✗ Invalid input\n"),
+    ],
+)
+def test_a_wrong_model_number_on_the_same_line_is_explained(
+    cli: ModuleType, capsys: pytest.CaptureFixture[str], command: str, message: str
+) -> None:
+    before = output_of(cli, capsys, "/settings")
+
+    assert output_of(cli, capsys, command) == message
+    assert output_of(cli, capsys, "/settings") == before
+
+
 def test_change_the_settings_of_the_current_session_only(cli: ModuleType, capsys: pytest.CaptureFixture[str]) -> None:
     cli.handle_command("/temperature 0.2")
     cli.handle_command("/Max_Tokens 300")

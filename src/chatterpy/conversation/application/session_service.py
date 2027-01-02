@@ -185,7 +185,8 @@ class SessionService:
         return self._save_settings(session)
 
     def _save_settings(self, session: Session) -> Session:
-        self._sessions.save(session)
+        """Store the settings a person has chosen, which from now on no longer follow the defaults."""
+        self._sessions.save_settings(session)
         settings: SessionSettings = session.settings
         self._logger.info(
             f"Settings of session {session.id}: {settings.model} ({settings.provider}), "

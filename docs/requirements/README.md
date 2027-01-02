@@ -30,7 +30,7 @@ planned evolution is in the [roadmap](../ROADMAP.md).
 | Job stories          | 27 (16 User, 11 Operator)       |
 | Acceptance criteria  | 108                             |
 | Business constraints | 10                              |
-| Known limitations    | 14                              |
+| Known limitations    | 15                              |
 
 ## Known Limitations
 
@@ -86,6 +86,10 @@ candidate for a fix or a roadmap item.
 14. **An interrupted ingestion blocks its document.** If the process is stopped while it ingests a document (killed,
     or a crash), the document stays "being ingested" and cannot be added again to that session (JS-009, JS-018,
     JS-024). Step 3 turns ingestion into background jobs, whose stale runs can be detected.
+15. **A change made from another window while an answer is being written is lost.** When the answer ends, its session is
+    saved as it was when the question was sent. If in the meantime another window (the CLI, or a browser tab) changed a
+    setting of that session or cleared its conversation, the change is undone, although that window confirmed it. Made
+    again after the answer, it stays (JS-003, JS-023, JS-027).
 
 ## Open Questions
 
@@ -109,3 +113,4 @@ _None at the moment._
 | 1.2     | 2027-01-01 | Known limitation 7 fixed: the default session name is "New chat" (JS-005); JS-026: documents added from the CLI with `/add`; JS-018, JS-020, JS-024, constraints 3 and 7 and the localisation requirement updated                                     |
 | 1.3     | 2027-01-01 | JS-027: settings of each session, changed from the CLI; JS-011, JS-014, JS-015, JS-017, JS-020, constraints 5, 7 and 10 and the portability and isolation requirements updated; per-session settings no longer out of scope, except the memory policy |
 | 1.4     | 2027-01-02 | JS-027: every decoding parameter can be changed for a session, not only the temperature; JS-015: a wrong value, and a parameter the provider does not have; constraint 10 and out of scope updated                                                    |
+| 1.5     | 2027-01-02 | Known limitation 15: a change made from another window while an answer is being written is lost; JS-027: `/model <number>`, and a setting set to the value it already has is kept too                                                                 |

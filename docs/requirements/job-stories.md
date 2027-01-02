@@ -233,8 +233,9 @@ session, **so that** my other conversations stay as they are.
 
 - **Given** a new session, **When** I run `/settings`, **Then** I see its model, provider, decoding parameters, system message and
   whether it uses its documents: the defaults of `config.yaml`.
-- **Given** several models in `config.yaml`, **When** I run `/model` and enter the number of one, **Then** the session's
-  next answers and summaries are written by that model, with the decoding parameters configured for it.
+- **Given** several models in `config.yaml`, **When** I run `/model` and enter the number of one, or write the
+  number on the same line (`/model 2`), **Then** the session's next answers and summaries are written by
+  that model, with the decoding parameters configured for it.
 - **Given** two sessions with two different models, **When** I ask a question in each in the same run, **Then** each is
   answered by its own model.
 - **Given** a session, **When** I run `/temperature`, `/max_tokens`, `/top_k`, `/top_p`, `/repeat_penalty`, `/context_size`,
@@ -254,7 +255,8 @@ session, **so that** my other conversations stay as they are.
 **Edge cases / notes:**
 
 - A session created before migration step 2 has no settings of its own: it follows the defaults of `config.yaml` until
-  one of its settings is changed, and then keeps all of them.
+  I set one of its settings, even to the value it already has, and then keeps all of them.
+- A change made from another window while the session is answering is lost when the answer ends (known limitation 15).
 - With RAG disabled in `config.yaml` no session uses documents; `/settings` and `/rag on` say so (JS-020).
 - The values each parameter accepts are in [Configure](../Configure.md#decoding-parameters). Choosing the same model again
   brings back the parameters of `config.yaml`.

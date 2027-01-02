@@ -41,7 +41,8 @@ Package `conversation/`: sessions, their history, and how a question becomes an 
   systemMessage — text; ragEnabled — whether the answers use the session's documents.
 - **Equality:** same values.
 - **Defaults:** a new session copies those of `config.yaml` (`protocol`, `system_message`; RAG on). A session created
-  before migration step 2 has none stored, and follows the defaults until one of its settings changes.
+  before migration step 2 has none stored, and follows the defaults until a person sets one of its settings, even to the
+  value of its default: then it keeps them all.
 - **Code:** `conversation/domain/session_settings.py` → `SessionSettings`; the defaults are built by the composition root
   (`default_session_settings`); stored in the columns of `sessions` by `SqlAlchemySessionRepositoryAdapter` (0.2.0: none,
   one configuration for every session).

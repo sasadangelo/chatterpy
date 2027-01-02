@@ -41,3 +41,16 @@ def test_saving_again_keeps_one_session() -> None:
     repository.save(first)
 
     assert [s.name for s in repository.list()] == ["Renamed"]
+
+
+def test_settings_are_saved_only_for_a_session_that_is_still_there() -> None:
+    repository = InMemorySessionRepositoryAdapter()
+    kept, deleted = session(0), session(1)
+    repository.save(kept)
+
+    kept.change_parameter("top_k", 20)
+    repository.save_settings(kept)
+    repository.save_settings(deleted)
+
+    assert repository.list() == [kept]
+    assert repository.list()[0].settings.parameters.top_k == 20

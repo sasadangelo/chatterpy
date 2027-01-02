@@ -191,7 +191,8 @@ IDENTITY`, `VARCHAR(36)` → `UUID`, `TIMESTAMP` → `TIMESTAMPTZ`, `metadata_js
 13. **The settings of a session are columns of `sessions`, all stored or all NULL.** They are a value object of the
     Session, one to one with it, so they need no table. Revision 0003 adds them without a value, because a migration does
     not read `config.yaml`: a session with no settings stored gets the defaults of the file each time it is loaded. The
-    first change of one of them stores them all; until then, saving the session leaves them NULL. Only the decoding
+    first time a person sets one of them, even to the value of its default, they are all stored
+    (`SessionRepositoryPort.save_settings`); until then, saving the session leaves them NULL. Only the decoding
     parameters can be NULL among stored settings, and it means the provider's default. `ck_sessions_settings` enforces the
     rule. Revision 0004 adds the decoding parameters other than the temperature, one column each: they are few, known and
     typed, so a JSON column would only hide them. Their ranges are checked by the domain, not by the database.
@@ -229,3 +230,4 @@ Sessions are listed by `created_at` without an index: a user has tens of session
 | 0.3     | 2027-01-01 | Default of `sessions.name` is "New chat", with Alembic revision 0002 (decision 12); migrations run with foreign keys off (decision 11) |
 | 0.4     | 2027-01-01 | Settings of each session in `sessions`, with Alembic revision 0003 (decisions 13 and 14)                                               |
 | 0.5     | 2027-01-02 | Decoding parameters of each session: five more columns in `sessions`, with Alembic revision 0004 (decision 13)                         |
+| 0.6     | 2027-01-02 | Decision 13: a setting set by a person is stored with all the others, even if it equals the default                                    |
