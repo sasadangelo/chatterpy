@@ -11,7 +11,7 @@ creates each part.
 chatterpy/
 ├── src/chatterpy/
 │   ├── conversation/                  # bounded context: sessions, messages, answers
-│   │   ├── domain/                    # Session, Message, SessionSettings, MemoryPolicy
+│   │   ├── domain/                    # Session, Message, SessionSettings, DecodingParameters, MemoryPolicy
 │   │   ├── application/               # SessionService, AnsweringService, SummarisingService
 │   │   ├── ports/                     # SessionRepositoryPort, RetrievalPort
 │   │   └── adapters/                  # SqlAlchemySessionRepositoryAdapter, InMemorySessionRepositoryAdapter

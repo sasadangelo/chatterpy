@@ -22,12 +22,12 @@ Package `conversation/`: sessions, their history, and how a question becomes an 
   (same value as id); settings — its SessionSettings; conversation — its Conversation; createdAt.
 - **Name rule:** default "New chat", in the language of the interface. `nameFromFirstMessage` sets it from the first non-empty message: whitespace
   collapsed, cut at 40 characters plus "..." when shortened, trailing punctuation removed. `rename` sets it explicitly.
-- **Settings rule:** the temperature is between 0 and 2; the system message is not empty; choosing a model also takes the
-  temperature that model is configured with. A change applies from the next question.
+- **Settings rule:** the system message is not empty; each decoding parameter has a value it accepts; choosing a model also
+  takes all the decoding parameters that model is configured with. A change applies from the next question.
 - **Lifecycle:** created by its owner, together with its knowledge space; named once from the first message, or renamed
   by its owner; deleted by its owner, which also deletes its knowledge space.
 - **Code:** `conversation/domain/session.py` → `Session` (`name_from_first_message`, `rename`,
-  `choose_model`, `change_temperature`, `change_system_message`, `use_documents`), with no owner yet;
+  `choose_model`, `change_parameter`, `change_system_message`, `use_documents`), with no owner yet;
   kept by `conversation/ports/session_repository.py` → `SessionRepositoryPort`, in the database by
   `SqlAlchemySessionRepositoryAdapter` (in memory by `InMemorySessionRepositoryAdapter` in tests); created, listed, renamed, cleared, deleted and given other settings by
   `conversation/application/session_service.py` → `SessionService`, which names the session in every operation
@@ -37,14 +37,26 @@ Package `conversation/`: sessions, their history, and how a question becomes an 
 
 - **Description:** how the answers of one session are written: which model, with which instructions, with or without its
   documents.
-- **Attributes:** provider and model — which of the available models, by name; temperature — optional: without it, the
-  provider's default; systemMessage — text; ragEnabled — whether the answers use the session's documents.
-- **Equality:** same five values.
+- **Attributes:** provider and model — which of the available models, by name; parameters — its DecodingParameters;
+  systemMessage — text; ragEnabled — whether the answers use the session's documents.
+- **Equality:** same values.
 - **Defaults:** a new session copies those of `config.yaml` (`protocol`, `system_message`; RAG on). A session created
   before migration step 2 has none stored, and follows the defaults until one of its settings changes.
 - **Code:** `conversation/domain/session_settings.py` → `SessionSettings`; the defaults are built by the composition root
   (`default_session_settings`); stored in the columns of `sessions` by `SqlAlchemySessionRepositoryAdapter` (0.2.0: none,
   one configuration for every session).
+
+### DecodingParameters (value object)
+
+- **Description:** how the chat model generates the text of an answer.
+- **Attributes:** temperature, 0 to 2; maxTokens, 1 or more, or -1 for no limit; topK, 0 or more; topP, 0 to 1;
+  repeatPenalty, 0 to 2; contextSize, 1 or more. Each is optional: without a value, the provider's default.
+- **Equality:** same six values.
+- **Rule:** a value out of range is refused, with a message that names the parameter and the values it accepts.
+- **Boundary:** the Model Gateway receives them by name, so it does not depend on this type, and translates the names into
+  each provider's. OpenAI and WatsonX have no top-k and no context size: the Model Gateway leaves them out.
+- **Code:** `conversation/domain/decoding_parameters.py` → `DecodingParameters`; `from_values` reads them from the
+  parameters of a model in `config.yaml` (0.2.0: none, a dictionary passed to the provider).
 
 ### Conversation (entity)
 
@@ -166,8 +178,8 @@ keeps no state.
 ### ModelSettings (value object)
 
 - **Description:** which model answers and how it generates text.
-- **Attributes:** provider; apiUrl; modelName; parameters (temperature, max tokens, top-k, top-p, repeat penalty, context
-  size); projectId (WatsonX only).
+- **Attributes:** provider; apiUrl; modelName; parameters by name (the decoding parameters a session copies, and any other the
+  provider accepts); projectId (WatsonX only).
 - **Identity among the available models:** provider and modelName, the names a session chooses a model by.
 - **Code:** `model_gateway/domain/model_settings.py` → `ModelSettings`, published by
   `model_gateway/ports/chat_model_factory.py`; built by the composition root from the `protocol` section and the `models`
@@ -187,11 +199,11 @@ keeps no state.
 
 ### Services
 
-| Service            | What it does                                                                                                       | Code                                                                                                                                   | Code (0.2.0)                                     |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Chat model         | Generates an answer, streamed as text fragments, or a complete reply.                                              | `model_gateway/ports/chat_model.py` → `ChatModelPort`; `Ollama`, `OpenAI` and `WatsonxChatModelAdapter` on `LangChainChatModelAdapter` | `LLMProtocol` and its subclasses in `protocols/` |
-| Chat model factory | Lists the available chat models, and gives the one a session asks for, at its temperature; the same one each time. | `model_gateway/ports/chat_model_factory.py` → `ChatModelFactoryPort`; `LangChainChatModelFactoryAdapter`                               | `LLMProtocolFactory` in `protocols/`             |
-| Embedding model    | Produces embeddings for chunks and questions, on its own provider and URL.                                         | `model_gateway/ports/embedding_model.py` → `EmbeddingModelPort`; `OllamaEmbeddingModelAdapter`                                         | `EmbeddingProtocol` in `embeddings/`             |
+| Service            | What it does                                                                                                                                                           | Code                                                                                                                                   | Code (0.2.0)                                     |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Chat model         | Generates an answer, streamed as text fragments, or a complete reply.                                                                                                  | `model_gateway/ports/chat_model.py` → `ChatModelPort`; `Ollama`, `OpenAI` and `WatsonxChatModelAdapter` on `LangChainChatModelAdapter` | `LLMProtocol` and its subclasses in `protocols/` |
+| Chat model factory | Lists the available chat models, and gives the one a session asks for, with its decoding parameters; the same one each time. Says which parameters a provider ignores. | `model_gateway/ports/chat_model_factory.py` → `ChatModelFactoryPort`; `LangChainChatModelFactoryAdapter`                               | `LLMProtocolFactory` in `protocols/`             |
+| Embedding model    | Produces embeddings for chunks and questions, on its own provider and URL.                                                                                             | `model_gateway/ports/embedding_model.py` → `EmbeddingModelPort`; `OllamaEmbeddingModelAdapter`                                         | `EmbeddingProtocol` in `embeddings/`             |
 
 ## Identity Context
 

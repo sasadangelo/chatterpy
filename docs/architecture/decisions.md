@@ -58,13 +58,16 @@ Each decision records the context, the choice and its consequences. Status is **
 - **Context:** the roadmap adds per-session provider, model, temperature and system prompt, with `config.yaml` as
   defaults.
 - **Decision:** the Model Gateway exposes a `ChatModelFactoryPort` that returns a chat model for a provider, a model name
-  and a temperature. Each session has its own settings, a copy of the application defaults, and asks the factory for its
-  model at every question. The models are created when first used and cached by those three values.
+  and the decoding parameters, by name. Each session has its own settings, a copy of the application defaults, and asks the
+  factory for its model at every question. The models are created when first used and cached by those values.
   - The available models are described in `config.yaml`: `protocol` is the default one, the optional `models` list adds
-    others, each with its URL, parameters and context size. A session stores only the provider and the name, so an
+    others, each with its URL and parameters. A session stores only the provider, the name and its decoding parameters, so an
     address or a limit has one place, and a wrong name cannot be chosen.
   - A model that is no longer described, or cannot be set up (a missing API key), raises `ModelUnavailableError`, which
     the interfaces show with the invitation to choose another one.
+  - The decoding parameters are the same six for every provider (temperature, max tokens, top-k, top-p, repeat penalty,
+    context size), with Chatterpy's names. Each adapter translates them and leaves out those its provider does not have,
+    which the port names, so an interface can say that they have no effect.
 - **Consequences:** changing a session's model needs no restart. The single global chat model disappears. Adding a model
   means editing the file and restarting. Only the default model is created at start, so a mistake in another one shows
   when a session chooses it.

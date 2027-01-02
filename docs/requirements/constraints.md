@@ -23,8 +23,8 @@ _Part of the [Chatterpy requirements](README.md)._
    (not recursive) is imported as one document per file.
 9. **Configuration is read at start.** Changes to `config.yaml` or `.env` take effect at the next start. Both are
    looked up in the project root; `CHATTERPY_CONFIG` can name another configuration file.
-10. **The configuration gives the defaults, the session decides.** A new session copies the model, temperature and system
-    message of `config.yaml` and keeps them. A session can only use the models that `config.yaml` describes.
+10. **The configuration gives the defaults, the session decides.** A new session copies the model, its decoding parameters
+    and the system message of `config.yaml` and keeps them. A session can only use the models that `config.yaml` describes.
 
 ## Non-Functional Requirements
 
@@ -46,7 +46,7 @@ These are not part of Chatterpy today. Most are planned in the [roadmap](../ROAD
 
 - Users, login, authorization and tenancy.
 - Backend APIs separate from the interfaces.
-- A memory policy, or decoding parameters other than the temperature, chosen per session.
+- A memory policy chosen per session.
 - Changing the settings of a session from the GUI (lesson 14, #11).
 - A production-style chat interface.
 - Removing or replacing a single document in a knowledge space (listing them is JS-024).

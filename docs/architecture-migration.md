@@ -1,6 +1,6 @@
 # Migration Plan — Chatterpy to the Target Architecture
 
-_Last updated: 2027-01-01_
+_Last updated: 2027-01-02_
 
 ## Overview
 
@@ -215,17 +215,21 @@ limitation 1 is closed.
 
 ## Step 2 — Per-session settings (Lesson 14)
 
-- `SessionSettings` value object: provider, model, temperature, system prompt, RAG enabled. `config.yaml` provides the
+- `SessionSettings` value object: provider, model, decoding parameters, system prompt, RAG enabled. `config.yaml` provides the
   defaults. **Done:** `conversation/domain/session_settings.py`, owned by `Session`, which takes the system message from
   `Conversation`. A new session copies the defaults and keeps them in new columns of `sessions` (Alembic revision `0003`);
   an existing session has none stored and follows the file until one of its settings changes. `rag.enabled: false` still
-  turns RAG off for every session.
+  turns RAG off for every session. The decoding parameters (temperature, max tokens, top-k, top-p, repeat penalty, context
+  size) are a value object of their own, `DecodingParameters`, with their ranges; revision `0004` adds the columns of all but
+  the temperature.
 - `ChatModelFactoryPort` returns a chat model for the session's settings, cached by settings. **Done:**
   `LangChainChatModelFactoryAdapter` in the Model Gateway, whose `ModelSettings` describe the model of `protocol` and
-  those of the optional `models` list of `config.yaml`. Answers and summaries use the session's model; a model no longer
+  those of the optional `models` list of `config.yaml`. Each adapter leaves out the parameters its provider does not have:
+  top-k and context size for OpenAI and WatsonX. Answers and summaries use the session's model; a model no longer
   in the file gives a message that asks to choose another one.
 - CLI commands and Streamlit controls to read and change a session's settings. **Done in the CLI:** `/settings`, `/model`,
-  `/temperature`, `/system` and `/rag` (`interfaces/cli/session_settings.py`). Streamlit uses the settings of each session;
+  one command for each decoding parameter (`/temperature`, `/max_tokens`, ...), `/system` and `/rag`
+  (`interfaces/cli/session_settings.py`). Streamlit uses the settings of each session;
   its controls are still to do.
 - Relevance threshold for retrieval: `VectorStorePort.search` returns each chunk with its similarity score, and
   `RetrievalService` keeps only the chunks at or above `rag.min_relevance_score` (in `config.yaml`; unset keeps every
@@ -243,7 +247,7 @@ limitation 1 is closed.
   finding the PDF files at a path is shared with DataWaeve (`interfaces/pdf_files.py`). It is the last feature of the
   chat CLI, replaced in step 3.
 - Token budget for the prompt (P12, known limitation 13): `ChatModelPort` gains `count_tokens(messages)`, since each
-  provider has its own tokenizer, and the session's model settings carry its context size. The budget is the context
+  provider has its own tokenizer; the context size is one of the session's settings. The budget is the context
   size minus the room for the answer (max tokens), the system message and the retrieved context. After the memory
   policy has chosen the messages, `AnsweringService` keeps the most recent ones that fit: with the summary policy the
   older ones are summarised, with the others they are dropped. A question that alone exceeds the budget is refused
@@ -384,3 +388,4 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | 1.7     | 2027-01-01 | Step 5: the web client starts in `clients/web/` of this repository and moves to its own repository later                                                         |
 | 1.8     | 2027-01-01 | Step 2: default session name "New chat" (known limitation 7) and `/add` in the chat CLI done                                                                     |
 | 1.9     | 2027-01-01 | Step 2: settings of each session done in the domain, the database, the Model Gateway and the CLI; the Streamlit controls and the token budget are still to do    |
+| 2.0     | 2027-01-02 | Step 2: a session has all the decoding parameters, not only the temperature (revision `0004`), which the token budget will use                                   |

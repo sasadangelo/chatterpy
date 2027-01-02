@@ -9,7 +9,6 @@ from langchain_openai import ChatOpenAI
 from chatterpy.core import LoggerManager
 from chatterpy.model_gateway.adapters.langchain_chat_model import LangChainChatModelAdapter
 
-
 # The API has no such parameters, and the client refuses a request that has them
 OPENAI_IGNORED_PARAMETERS: frozenset[str] = frozenset({"context_size", "top_k"})
 

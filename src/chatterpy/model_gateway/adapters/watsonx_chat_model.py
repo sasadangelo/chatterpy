@@ -9,7 +9,6 @@ from langchain_ibm import ChatWatsonx
 from chatterpy.core import LoggerManager
 from chatterpy.model_gateway.adapters.langchain_chat_model import LangChainChatModelAdapter
 
-
 # The chat API of watsonx.ai has no such parameters
 WATSONX_IGNORED_PARAMETERS: frozenset[str] = frozenset({"context_size", "top_k"})
 

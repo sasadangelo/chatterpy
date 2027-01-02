@@ -231,29 +231,33 @@ session, **so that** my other conversations stay as they are.
 
 **Acceptance criteria:**
 
-- **Given** a new session, **When** I run `/settings`, **Then** I see its model, provider, temperature, system message and
+- **Given** a new session, **When** I run `/settings`, **Then** I see its model, provider, decoding parameters, system message and
   whether it uses its documents: the defaults of `config.yaml`.
 - **Given** several models in `config.yaml`, **When** I run `/model` and enter the number of one, **Then** the session's
-  next answers and summaries are written by that model, at the temperature configured for it.
+  next answers and summaries are written by that model, with the decoding parameters configured for it.
 - **Given** two sessions with two different models, **When** I ask a question in each in the same run, **Then** each is
   answered by its own model.
-- **Given** a session, **When** I run `/temperature`, `/system` or `/rag` with a value, **Then** it applies from the next
-  question, and the other sessions do not change.
+- **Given** a session, **When** I run `/temperature`, `/max_tokens`, `/top_k`, `/top_p`, `/repeat_penalty`, `/context_size`,
+  `/system` or `/rag` with a value, **Then** it applies from the next question, and the other sessions do not change.
+- **Given** a session whose provider does not have a parameter (top-k and context size with OpenAI and WatsonX), **When** I
+  set it or run `/settings`, **Then** I see that the provider does not use it.
 - **Given** a session with documents, **When** I run `/rag off`, **Then** its documents stay and more can be added, but
   its answers do not use them until I run `/rag on`.
 - **Given** changed settings, **When** I close and reopen Chatterpy, or the defaults of `config.yaml` change, **Then** the
   session still has its own settings.
 - **Given** a session whose model is no longer in `config.yaml`, **When** I ask a question, **Then** I see a message that
   names the model and asks to choose another one, the question is not added to the history, and the chat goes on.
-- **Given** a wrong value (a model number out of range, a temperature that is not between 0 and 2, no instructions, a model
-  that cannot be set up, for example without its API key), **When** I enter it, **Then** I see what is wrong and the
-  settings do not change.
+- **Given** a wrong value (a model number out of range, a decoding parameter that is not a number or is out of its range, no
+  instructions, a model that cannot be set up, for example without its API key or with a wrong parameter in `config.yaml`),
+  **When** I enter it, **Then** I see what is wrong and the settings do not change.
 
 **Edge cases / notes:**
 
 - A session created before migration step 2 has no settings of its own: it follows the defaults of `config.yaml` until
   one of its settings is changed, and then keeps all of them.
 - With RAG disabled in `config.yaml` no session uses documents; `/settings` and `/rag on` say so (JS-020).
+- The values each parameter accepts are in [Configure](../Configure.md#decoding-parameters). Choosing the same model again
+  brings back the parameters of `config.yaml`.
 - The GUI uses the settings of each session, but cannot change them yet.
 
 ### JS-012 — Leave the CLI
@@ -356,10 +360,12 @@ in the configuration, **so that** I control the model's output.
 
 - **Given** `config.yaml`, **When** I set temperature, maximum tokens, top-k, top-p, repeat penalty or context size,
   **Then** the chatbot passes them to the provider, translated into the provider's own parameter names where they
-  differ.
+  differ. A parameter the provider does not have is not sent.
 - **Given** a parameter left out, **When** the chatbot starts, **Then** the provider's default is used.
-- **Given** a temperature in `config.yaml`, **When** a session starts to use that model, **Then** it takes that temperature,
-  which can then be changed for the session (JS-027).
+- **Given** a parameter of the default model that is not a number or is out of its range, **When** I start the chatbot,
+  **Then** it refuses to start and names the parameter and the values it accepts.
+- **Given** these parameters in `config.yaml`, **When** a session starts to use that model, **Then** it takes them all, and
+  each can then be changed for the session (JS-027).
 
 ### JS-016 — Choose how much conversation the model remembers
 

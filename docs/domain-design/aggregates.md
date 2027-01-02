@@ -7,7 +7,7 @@ One aggregate per context that keeps state: the Model Gateway has none.
 ## Session (Conversation context)
 
 - **Root:** `Session`
-- **Members:** `Conversation`, `Message`; `SessionSettings` and `MemoryPolicy` as values
+- **Members:** `Conversation`, `Message`; `SessionSettings`, with its `DecodingParameters`, and `MemoryPolicy` as values
 - **Invariants:**
   - _A session belongs to exactly one user._ Only its owner can read it, ask questions in it, rename, clear or delete
     it.

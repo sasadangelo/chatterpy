@@ -1,6 +1,6 @@
 # Requirements — Chatterpy
 
-_Last updated: 2027-01-01_
+_Last updated: 2027-01-02_
 
 ## Overview
 
@@ -28,7 +28,7 @@ planned evolution is in the [roadmap](../ROADMAP.md).
 | -------------------- | ------------------------------- |
 | Actors               | 6 (2 human, 4 external systems) |
 | Job stories          | 27 (16 User, 11 Operator)       |
-| Acceptance criteria  | 106                             |
+| Acceptance criteria  | 108                             |
 | Business constraints | 10                              |
 | Known limitations    | 14                              |
 
@@ -108,3 +108,4 @@ _None at the moment._
 | 1.1     | 2027-01-01 | Open questions settled: session names follow the language of the conversation, the default becomes "New chat" (known limitation 7); the CLI adds documents too (lesson 14, #3)                                                                        |
 | 1.2     | 2027-01-01 | Known limitation 7 fixed: the default session name is "New chat" (JS-005); JS-026: documents added from the CLI with `/add`; JS-018, JS-020, JS-024, constraints 3 and 7 and the localisation requirement updated                                     |
 | 1.3     | 2027-01-01 | JS-027: settings of each session, changed from the CLI; JS-011, JS-014, JS-015, JS-017, JS-020, constraints 5, 7 and 10 and the portability and isolation requirements updated; per-session settings no longer out of scope, except the memory policy |
+| 1.4     | 2027-01-02 | JS-027: every decoding parameter can be changed for a session, not only the temperature; JS-015: a wrong value, and a parameter the provider does not have; constraint 10 and out of scope updated                                                    |

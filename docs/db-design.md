@@ -1,6 +1,6 @@
 # Database Design — Chatterpy
 
-_Last updated: 2027-01-01_
+_Last updated: 2027-01-02_
 
 ## Overview
 
@@ -25,9 +25,14 @@ erDiagram
         uuid knowledge_space_id
         string provider
         string model
-        float temperature
         text system_message
         bool rag_enabled
+        float temperature
+        int max_tokens
+        int top_k
+        float top_p
+        float repeat_penalty
+        int context_size
     }
     MESSAGE {
         string role
@@ -81,19 +86,24 @@ application. Timestamps are UTC.
 
 ### sessions
 
-| Column             | Type         | Nullable | Default           | Constraints                | Notes                                                         |
-| ------------------ | ------------ | -------- | ----------------- | -------------------------- | ------------------------------------------------------------- |
-| id                 | INTEGER      | No       | auto              | PK                         |                                                               |
-| public_id          | VARCHAR(36)  | No       |                   | UNIQUE                     | The session ID of the domain                                  |
-| name               | VARCHAR(43)  | No       | 'New chat'        | CHECK length 1–43          | 40 characters + "..." (`Session.NAME_LENGTH`)                 |
-| knowledge_space_id | VARCHAR(36)  | No       |                   | UNIQUE                     | `knowledge_spaces.public_id`; no FK                           |
-| provider           | VARCHAR(32)  | Yes      | NULL              | CHECK all settings or none | `SessionSettings`: e.g. `ollama`                              |
-| model              | VARCHAR(128) | Yes      | NULL              | (same CHECK)               | e.g. `llama3.1:latest`                                        |
-| temperature        | FLOAT        | Yes      | NULL              | (same CHECK)               | NULL with a model: the provider's default                     |
-| system_message     | TEXT         | Yes      | NULL              | (same CHECK)               |                                                               |
-| rag_enabled        | BOOLEAN      | Yes      | NULL              | (same CHECK)               |                                                               |
-| created_at         | TIMESTAMP    | No       | CURRENT_TIMESTAMP |                            |                                                               |
-| updated_at         | TIMESTAMP    | No       | CURRENT_TIMESTAMP |                            | Changes on rename, on every new message and with the settings |
+| Column             | Type         | Nullable | Default           | Constraints                | Notes                                                           |
+| ------------------ | ------------ | -------- | ----------------- | -------------------------- | --------------------------------------------------------------- |
+| id                 | INTEGER      | No       | auto              | PK                         |                                                                 |
+| public_id          | VARCHAR(36)  | No       |                   | UNIQUE                     | The session ID of the domain                                    |
+| name               | VARCHAR(43)  | No       | 'New chat'        | CHECK length 1–43          | 40 characters + "..." (`Session.NAME_LENGTH`)                   |
+| knowledge_space_id | VARCHAR(36)  | No       |                   | UNIQUE                     | `knowledge_spaces.public_id`; no FK                             |
+| provider           | VARCHAR(32)  | Yes      | NULL              | CHECK all settings or none | `SessionSettings`: e.g. `ollama`                                |
+| model              | VARCHAR(128) | Yes      | NULL              | (same CHECK)               | e.g. `llama3.1:latest`                                          |
+| system_message     | TEXT         | Yes      | NULL              | (same CHECK)               |                                                                 |
+| rag_enabled        | BOOLEAN      | Yes      | NULL              | (same CHECK)               |                                                                 |
+| temperature        | FLOAT        | Yes      | NULL              | (same CHECK)               | `DecodingParameters`; NULL with a model: the provider's default |
+| max_tokens         | INTEGER      | Yes      | NULL              | (same CHECK)               | As above; -1: no limit                                          |
+| top_k              | INTEGER      | Yes      | NULL              | (same CHECK)               | As above                                                        |
+| top_p              | FLOAT        | Yes      | NULL              | (same CHECK)               | As above                                                        |
+| repeat_penalty     | FLOAT        | Yes      | NULL              | (same CHECK)               | As above                                                        |
+| context_size       | INTEGER      | Yes      | NULL              | (same CHECK)               | As above; in tokens                                             |
+| created_at         | TIMESTAMP    | No       | CURRENT_TIMESTAMP |                            |                                                                 |
+| updated_at         | TIMESTAMP    | No       | CURRENT_TIMESTAMP |                            | Changes on rename, on every new message and with the settings   |
 
 ### messages
 
@@ -181,11 +191,13 @@ IDENTITY`, `VARCHAR(36)` → `UUID`, `TIMESTAMP` → `TIMESTAMPTZ`, `metadata_js
 13. **The settings of a session are columns of `sessions`, all stored or all NULL.** They are a value object of the
     Session, one to one with it, so they need no table. Revision 0003 adds them without a value, because a migration does
     not read `config.yaml`: a session with no settings stored gets the defaults of the file each time it is loaded. The
-    first change of one of them stores all five; until then, saving the session leaves them NULL. Only `temperature` can
-    be NULL among stored settings, and it means the provider's default. `ck_sessions_settings` enforces the rule.
-14. **A session stores the name of its model, not its URL and parameters.** Those stay in `config.yaml` (`protocol` and
-    `models`), so a server can move without touching the database. There is no foreign key or CHECK on the name: a model
-    can leave the file, and the session then asks for another one.
+    first change of one of them stores them all; until then, saving the session leaves them NULL. Only the decoding
+    parameters can be NULL among stored settings, and it means the provider's default. `ck_sessions_settings` enforces the
+    rule. Revision 0004 adds the decoding parameters other than the temperature, one column each: they are few, known and
+    typed, so a JSON column would only hide them. Their ranges are checked by the domain, not by the database.
+14. **A session stores the name of its model, not how to reach it.** The URL and the parameters that a session cannot
+    change stay in `config.yaml` (`protocol` and `models`), so a server can move without touching the database. There is
+    no foreign key or CHECK on the name: a model can leave the file, and the session then asks for another one.
 
 ## Normalisation Notes
 
@@ -216,3 +228,4 @@ Sessions are listed by `created_at` without an index: a user has tens of session
 | 0.2     | 2026-12-12 | Implemented: SQLAlchemy models and repository adapters per context, Alembic revision 0001 (decision 10)                                |
 | 0.3     | 2027-01-01 | Default of `sessions.name` is "New chat", with Alembic revision 0002 (decision 12); migrations run with foreign keys off (decision 11) |
 | 0.4     | 2027-01-01 | Settings of each session in `sessions`, with Alembic revision 0003 (decisions 13 and 14)                                               |
+| 0.5     | 2027-01-02 | Decoding parameters of each session: five more columns in `sessions`, with Alembic revision 0004 (decision 13)                         |
