@@ -228,10 +228,13 @@ limitation 1 is closed.
   those of the optional `models` list of `config.yaml`. Each adapter leaves out the parameters its provider does not have:
   top-k and context size for OpenAI and WatsonX. Answers and summaries use the session's model; a model no longer
   in the file gives a message that asks to choose another one.
-- CLI commands and Streamlit controls to read and change a session's settings. **Done in the CLI:** `/settings`, `/model`
+- CLI commands and Streamlit controls to read and change a session's settings. **Done.** In the CLI: `/settings`, `/model`
   (from a list, or `/model <number>`), one command for each decoding parameter (`/temperature`, `/max_tokens`, ...),
-  `/system` and `/rag` (`interfaces/cli/session_settings.py`). Streamlit uses the settings of each session;
-  its controls are still to do.
+  `/system` and `/rag` (`interfaces/cli/session_settings.py`). In Streamlit: a
+  panel in the sidebar (`interfaces/streamlit/settings_panel.py`) with the same settings, calling the same
+  `SessionService`. Its widgets have no callbacks, because Streamlit can interrupt a run before they have stored a change:
+  each run of the page compares them with the value they were last given. Integration tests drive the page with
+  Streamlit's `AppTest`.
 - Relevance threshold for retrieval: `VectorStorePort.search` returns each chunk with its similarity score, and
   `RetrievalService` keeps only the chunks at or above `rag.min_relevance_score` (in `config.yaml`; unset keeps every
   chunk, as today). When no chunk is left, the question gets no context. The score depends on the embedding model and
@@ -391,3 +394,4 @@ Where today's code ends up. Paths on the right are under `src/chatterpy/` unless
 | 1.9     | 2027-01-01 | Step 2: settings of each session done in the domain, the database, the Model Gateway and the CLI; the Streamlit controls and the token budget are still to do    |
 | 2.0     | 2027-01-02 | Step 2: a session has all the decoding parameters, not only the temperature (revision `0004`), which the token budget will use                                   |
 | 2.1     | 2027-01-02 | Step 2: an existing session keeps its settings also when one is set to its default; `/model <number>` in the CLI                                                 |
+| 2.2     | 2027-01-02 | Step 2: settings of each session changed from Streamlit too; the token budget is still to do                                                                     |

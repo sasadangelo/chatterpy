@@ -224,26 +224,30 @@ them, **so that** I get answers about my material and not only the model's gener
   question, **Then** the model answers without retrieved context, and adding documents to that session is refused
   with a message that names both models.
 
-### JS-027 — Give a session its own model and behaviour (CLI)
+### JS-027 — Give a session its own model and behaviour
 
 **When** one conversation needs another model, other instructions or no documents, **I want to** change the settings of its
 session, **so that** my other conversations stay as they are.
 
 **Acceptance criteria:**
 
-- **Given** a new session, **When** I run `/settings`, **Then** I see its model, provider, decoding parameters, system message and
-  whether it uses its documents: the defaults of `config.yaml`.
+- **Given** a new session, **When** I run `/settings` in the CLI or look at the GUI sidebar, **Then** I see its model,
+  provider, decoding parameters, system message and whether it uses its documents: the defaults of `config.yaml`.
 - **Given** several models in `config.yaml`, **When** I run `/model` and enter the number of one, or write the
-  number on the same line (`/model 2`), **Then** the session's next answers and summaries are written by
-  that model, with the decoding parameters configured for it.
+  number on the same line (`/model 2`), or choose it from the menu in the GUI, **Then** the session's next answers and
+  summaries are written by that model, with the decoding parameters configured for it.
 - **Given** two sessions with two different models, **When** I ask a question in each in the same run, **Then** each is
   answered by its own model.
 - **Given** a session, **When** I run `/temperature`, `/max_tokens`, `/top_k`, `/top_p`, `/repeat_penalty`, `/context_size`,
-  `/system` or `/rag` with a value, **Then** it applies from the next question, and the other sessions do not change.
+  `/system` or `/rag` with a value, or change the same setting in the GUI, **Then** it applies from the next question, and
+  the other sessions do not change.
+- **Given** the GUI, **When** I switch to another session, **Then** the sidebar shows the settings of that session.
+- **Given** the CLI and the GUI on the same session, or two browser tabs, **When** I change a setting in one, **Then** the
+  other has it too: the CLI at the next command or question, the GUI the next time the page is used or reloaded.
 - **Given** a session whose provider does not have a parameter (top-k and context size with OpenAI and WatsonX), **When** I
-  set it or run `/settings`, **Then** I see that the provider does not use it.
-- **Given** a session with documents, **When** I run `/rag off`, **Then** its documents stay and more can be added, but
-  its answers do not use them until I run `/rag on`.
+  set it, run `/settings` or look at the GUI sidebar, **Then** I see that the provider does not use it.
+- **Given** a session with documents, **When** I run `/rag off` or turn its switch off in the GUI, **Then** its documents
+  stay and more can be added, but its answers do not use them until I turn it on again.
 - **Given** changed settings, **When** I close and reopen Chatterpy, or the defaults of `config.yaml` change, **Then** the
   session still has its own settings.
 - **Given** a session whose model is no longer in `config.yaml`, **When** I ask a question, **Then** I see a message that
@@ -257,10 +261,12 @@ session, **so that** my other conversations stay as they are.
 - A session created before migration step 2 has no settings of its own: it follows the defaults of `config.yaml` until
   I set one of its settings, even to the value it already has, and then keeps all of them.
 - A change made from another window while the session is answering is lost when the answer ends (known limitation 15).
-- With RAG disabled in `config.yaml` no session uses documents; `/settings` and `/rag on` say so (JS-020).
+- With RAG disabled in `config.yaml` no session uses documents; `/settings` and `/rag on` say so, and the switch of the
+  GUI is off and locked (JS-020).
 - The values each parameter accepts are in [Configure](../Configure.md#decoding-parameters). Choosing the same model again
-  brings back the parameters of `config.yaml`.
-- The GUI uses the settings of each session, but cannot change them yet.
+  brings back the parameters of `config.yaml`; in the GUI a button does it.
+- In the GUI a text is taken when I leave its field or press Ctrl+Enter, a number when I leave its field or press Enter.
+- Changing a setting in the GUI while that page is writing an answer interrupts the answer (known limitation 16).
 
 ### JS-012 — Leave the CLI
 
@@ -326,7 +332,7 @@ pick the interface that fits the moment.
 - **Given** the configuration is valid, **When** I start the text mode, **Then** the CLI shows a welcome message, the
   current session ID and the list of commands, and waits for input.
 - **Given** the configuration is valid, **When** I start the GUI mode, **Then** a web page opens with the chat area and
-  a sidebar for sessions and the knowledge base.
+  a sidebar for sessions, the settings of the current one and its knowledge base.
 - **Given** two browser tabs open on the GUI, or the GUI and the CLI, **When** I use them, **Then** they show the same
   sessions, and each one has its own current session.
 

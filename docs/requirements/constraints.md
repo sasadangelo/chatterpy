@@ -47,7 +47,6 @@ These are not part of Chatterpy today. Most are planned in the [roadmap](../ROAD
 - Users, login, authorization and tenancy.
 - Backend APIs separate from the interfaces.
 - A memory policy chosen per session.
-- Changing the settings of a session from the GUI (lesson 14, #11).
 - A production-style chat interface.
 - Removing or replacing a single document in a knowledge space (listing them is JS-024).
 - Renaming a session by hand. The application service can already do it; no interface offers it yet (roadmap step 3,
