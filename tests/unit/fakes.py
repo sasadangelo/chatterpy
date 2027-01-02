@@ -4,8 +4,9 @@
 # -----------------------------------------------------------------------------
 """Test doubles for the ports and adapters the application services depend on."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 
+from chatterpy.conversation.domain.decoding_parameters import DecodingParameters
 from chatterpy.conversation.domain.session_settings import SessionSettings
 from chatterpy.knowledge.application.ingestion_service import IngestionService
 from chatterpy.knowledge.application.retrieval_service import RetrievalService
@@ -18,7 +19,9 @@ from chatterpy.model_gateway.ports.chat_model_factory import ModelSettings, Mode
 
 KS_ID = "123e4567-e89b-12d3-a456-426614174000"
 EMBEDDING = Embedding(provider="ollama", model="m", vector_size=768, distance_function="Cosine")
-SETTINGS = SessionSettings(provider="ollama", model="m", temperature=0.9, system_message="sys")
+SETTINGS = SessionSettings(
+    provider="ollama", model="m", parameters=DecodingParameters(temperature=0.9), system_message="sys"
+)
 
 
 class FakeRetrieval:
@@ -66,23 +69,23 @@ class FakeChatModel:
 class FakeChatModelFactory:
     """
     ChatModelFactoryPort on fake chat models, by name. Every model is an Ollama one at temperature 0.9, unless given
-    another temperature, and a model in `broken` cannot be set up.
+    other parameters, and a model in `broken` cannot be set up.
     """
 
     def __init__(
         self,
         models: dict[str, FakeChatModel] | None = None,
-        temperatures: dict[str, float | None] | None = None,
+        parameters: dict[str, dict[str, object]] | None = None,
         broken: tuple[str, ...] = (),
     ) -> None:
         self.models = models or {"m": FakeChatModel(fragments=["Hel", "lo"])}
-        self.temperatures = temperatures or {}
+        self.parameters = parameters or {}
         self.broken = broken
-        self.requested: list[tuple[str, str, float | None]] = []
+        self.requested: list[tuple[str, str, dict[str, float | None]]] = []
 
     def available_models(self) -> list[ModelSettings]:
         return [
-            ModelSettings("ollama", "http://localhost", name, {"temperature": self.temperatures.get(name, 0.9)})
+            ModelSettings("ollama", "http://localhost", name, self.parameters.get(name, {"temperature": 0.9}))
             for name in self.models
         ]
 
@@ -92,12 +95,15 @@ class FakeChatModelFactory:
                 return settings
         raise ModelUnavailableError(f"{model} ({provider}) is not available.")
 
-    def get(self, provider: str, model: str, temperature: float | None) -> ChatModelPort:
+    def get(self, provider: str, model: str, parameters: Mapping[str, float | None]) -> ChatModelPort:
         self.find(provider, model)
         if model in self.broken:
             raise ModelUnavailableError(f"{model} ({provider}) cannot be set up.")
-        self.requested.append((provider, model, temperature))
+        self.requested.append((provider, model, dict(parameters)))
         return self.models[model]
+
+    def ignored_parameters(self, provider: str) -> frozenset[str]:
+        return frozenset()
 
 
 class InMemoryVectorStore:

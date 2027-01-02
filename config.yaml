@@ -28,7 +28,7 @@ protocol:
 #     parameters:
 #       decoding_method: sample
 #       min_new_tokens: 1
-#       max_new_tokens: 500
+#       max_tokens: 500
 #       temperature: 0.2
 #       top_p: 0.9
 #       repeat_penalty: 1.05
@@ -57,7 +57,8 @@ protocol:
 ####################################################################################################
 # Other models (optional)
 ####################################################################################################
-# A new session uses the model above; /model in the CLI changes it to one of these. Each entry is written like protocol.
+# A new session uses the model above; /model in the CLI changes it to one of these, with the parameters set here. Each
+# entry is written like protocol.
 # models:
 #   - name: "ollama"
 #     api_url: http://localhost:11434

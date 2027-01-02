@@ -7,13 +7,19 @@
 from chatterpy.core import ProtocolName
 from chatterpy.model_gateway.adapters.ollama_chat_model import OllamaChatModelAdapter
 from chatterpy.model_gateway.adapters.ollama_embedding_model import OllamaEmbeddingModelAdapter
-from chatterpy.model_gateway.adapters.openai_chat_model import OpenAIChatModelAdapter
-from chatterpy.model_gateway.adapters.watsonx_chat_model import WatsonxChatModelAdapter
+from chatterpy.model_gateway.adapters.openai_chat_model import OPENAI_IGNORED_PARAMETERS, OpenAIChatModelAdapter
+from chatterpy.model_gateway.adapters.watsonx_chat_model import WATSONX_IGNORED_PARAMETERS, WatsonxChatModelAdapter
 from chatterpy.model_gateway.domain.model_settings import ModelSettings
 from chatterpy.model_gateway.ports.chat_model import ChatModelPort
 from chatterpy.model_gateway.ports.embedding_model import EmbeddingModelPort
 
 EMBEDDING_PROVIDERS: tuple[str, ...] = ("ollama",)
+
+# The parameters each provider has no equivalent for; Ollama has one for all of them
+IGNORED_PARAMETERS: dict[str, frozenset[str]] = {
+    ProtocolName.OPENAI.value: OPENAI_IGNORED_PARAMETERS,
+    ProtocolName.WATSONX.value: WATSONX_IGNORED_PARAMETERS,
+}
 
 
 def create_chat_model(settings: ModelSettings) -> ChatModelPort:

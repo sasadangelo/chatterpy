@@ -14,6 +14,7 @@ from sqlalchemy.orm import sessionmaker
 
 from chatterpy import migrations
 from chatterpy.conversation.adapters.sqlalchemy_session_repository import SqlAlchemySessionRepositoryAdapter
+from chatterpy.conversation.domain.decoding_parameters import DecodingParameters
 from chatterpy.conversation.domain.memory_policy import MemoryPolicy
 from chatterpy.conversation.domain.message import Message, Role
 from chatterpy.conversation.domain.session import Session
@@ -101,25 +102,25 @@ def test_a_session_is_restored_with_its_name_and_history_in_order(
     assert loaded.conversation.get_full_history()[1].metadata == {"model": "llama3.1"}
 
 
-@pytest.mark.parametrize("temperature", [0.2, None])
+@pytest.mark.parametrize("parameters", [DecodingParameters(0.2, 500, 40, 0.9, 1.1, 8192), DecodingParameters()])
 def test_settings_survive_a_restart_and_a_change_of_the_defaults(
-    sessions: SqlAlchemySessionRepositoryAdapter, db: sessionmaker[DbSession], temperature: float | None
+    sessions: SqlAlchemySessionRepositoryAdapter, db: sessionmaker[DbSession], parameters: DecodingParameters
 ) -> None:
     changed, unchanged = session_with(), session_with()
     sessions.save(changed)
     sessions.save(unchanged)
-    changed.choose_model("openai", "mistral", temperature)
+    changed.choose_model("openai", "mistral", parameters)
     changed.change_system_message("Be brief")
     changed.use_documents(False)
     sessions.save(changed)
 
     # another process, with other defaults
-    defaults = SessionSettings(provider="watsonx", model="granite", temperature=1.5, system_message="Other")
+    defaults = SessionSettings("watsonx", "granite", DecodingParameters(temperature=1.5, top_k=5), "Other")
     restarted = SqlAlchemySessionRepositoryAdapter(db, default_settings=defaults, memory_policy=POLICY)
 
     loaded, other = restarted.get(changed.id), restarted.get(unchanged.id)
     assert loaded is not None and other is not None
-    assert loaded.settings == SessionSettings("openai", "mistral", temperature, "Be brief", rag_enabled=False)
+    assert loaded.settings == SessionSettings("openai", "mistral", parameters, "Be brief", rag_enabled=False)
     assert other.settings == SETTINGS
 
 

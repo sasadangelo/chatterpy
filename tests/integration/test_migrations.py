@@ -17,7 +17,9 @@ from sqlalchemy.orm import sessionmaker
 
 from chatterpy import migrations
 from chatterpy.conversation.adapters.sqlalchemy_session_repository import SqlAlchemySessionRepositoryAdapter
+from chatterpy.conversation.domain.decoding_parameters import DecodingParameters
 from chatterpy.conversation.domain.memory_policy import MemoryPolicy
+from chatterpy.conversation.domain.session_settings import SessionSettings
 from chatterpy.core.database import create_database_engine, schema_change
 from tests.unit.fakes import SETTINGS
 
@@ -74,7 +76,7 @@ def test_upgrading_twice_changes_nothing(tmp_path: Path) -> None:
     migrations.upgrade(engine)
 
     with engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0004"
 
 
 def test_the_migrations_match_the_tables_of_the_adapters(tmp_path: Path) -> None:
@@ -147,7 +149,10 @@ def test_the_default_name_can_be_downgraded(tmp_path: Path) -> None:
 def stored_settings(engine: Engine) -> list[tuple[object, ...]]:
     with engine.connect() as connection:
         rows = connection.execute(
-            text("SELECT provider, model, temperature, system_message, rag_enabled FROM sessions ORDER BY id")
+            text(
+                "SELECT provider, model, system_message, rag_enabled, temperature, max_tokens, top_k, top_p, "
+                "repeat_penalty, context_size FROM sessions ORDER BY id"
+            )
         )
         return [tuple(row) for row in rows]
 
@@ -161,7 +166,7 @@ def test_existing_sessions_follow_the_defaults_until_their_settings_change(tmp_p
     assert session is not None and session.settings == SETTINGS
     session.rename("Renamed")
     sessions.save(session)
-    assert stored_settings(engine) == [(None,) * 5] * 2  # saving the session does not freeze the defaults
+    assert stored_settings(engine) == [(None,) * 10] * 2  # saving the session does not freeze the defaults
 
     new_defaults = replace(SETTINGS, model="newer")
     sessions = SqlAlchemySessionRepositoryAdapter(
@@ -169,16 +174,52 @@ def test_existing_sessions_follow_the_defaults_until_their_settings_change(tmp_p
     )
     session = sessions.get("s-named")
     assert session is not None and session.settings == new_defaults
-    session.change_temperature(0.2)
+    session.change_parameter("top_k", 20)
     sessions.save(session)
-    assert stored_settings(engine) == [(None,) * 5, ("ollama", "newer", 0.2, "sys", 1)]
+    stored = ("ollama", "newer", "sys", 1, 0.9, None, 20, None, None, None)
+    assert stored_settings(engine) == [(None,) * 10, stored]
 
 
-def test_settings_are_stored_together_or_not_at_all(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "INSERT INTO sessions (public_id, knowledge_space_id, model) VALUES ('s', 's', 'm')",
+        "INSERT INTO sessions (public_id, knowledge_space_id, temperature) VALUES ('s', 's', 0.2)",
+        "INSERT INTO sessions (public_id, knowledge_space_id, context_size) VALUES ('s', 's', 4096)",
+    ],
+)
+def test_settings_are_stored_together_or_not_at_all(tmp_path: Path, statement: str) -> None:
     engine = upgraded(tmp_path)
 
     with pytest.raises(IntegrityError, match="ck_sessions_settings"), engine.begin() as connection:
-        connection.execute(text("INSERT INTO sessions (public_id, knowledge_space_id, model) VALUES ('s', 's', 'm')"))
+        connection.execute(text(statement))
+
+
+def test_settings_stored_before_the_other_parameters_are_kept(tmp_path: Path) -> None:
+    engine = database_of_version_0_5(tmp_path)
+    migrate(engine, "0003")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE sessions SET provider = 'ollama', model = 'm', temperature = 0.2, system_message = 'Be brief', "
+                "rag_enabled = 1 WHERE public_id = 's-named'"
+            )
+        )
+
+    migrations.upgrade(engine)
+
+    session = session_repository(engine).get("s-named")
+    assert session is not None
+    assert session.settings == SessionSettings("ollama", "m", DecodingParameters(temperature=0.2), "Be brief")
+
+    migrate(engine, "0003", down=True)
+
+    with engine.connect() as connection:
+        kept = connection.execute(text("SELECT model, temperature FROM sessions WHERE public_id = 's-named'")).one()
+        assert tuple(kept) == ("m", 0.2)
+    assert "top_k" not in {column["name"] for column in inspect(engine).get_columns("sessions")}
+    with pytest.raises(IntegrityError, match="ck_sessions_settings"), engine.begin() as connection:
+        connection.execute(text("UPDATE sessions SET model = NULL WHERE public_id = 's-named'"))
 
 
 def test_the_settings_can_be_downgraded(tmp_path: Path) -> None:

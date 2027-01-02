@@ -15,14 +15,3 @@ class ModelSettings:
     model: str
     parameters: Mapping[str, object] = field(default_factory=dict)
     project_id: str | None = None  # only watsonx
-
-    @property
-    def temperature(self) -> float | None:
-        """
-        The temperature among the parameters, or None when it is left to the provider.
-
-        Raises:
-            ValueError: If it is not a number
-        """
-        value: object = self.parameters.get("temperature")
-        return None if value is None else float(str(value))

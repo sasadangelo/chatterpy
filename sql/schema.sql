@@ -2,7 +2,7 @@
 -- Schema: Chatterpy
 -- Engine: SQLite 3 (portable to PostgreSQL: see docs/db-design.md)
 -- Created: 2026-12-12
--- Last modified: 2027-01-01
+-- Last modified: 2027-01-02
 -- =============================================================================
 -- Two bounded contexts share this database, with no foreign key between them:
 --   Conversation: sessions, messages
@@ -18,7 +18,7 @@ PRAGMA foreign_keys = ON;
 -- -----------------------------------------------------------------------------
 
 -- sessions: one conversation thread, root of the Session aggregate
--- Last modified: 2027-01-01
+-- Last modified: 2027-01-02
 CREATE TABLE IF NOT EXISTS sessions (
     id                  INTEGER PRIMARY KEY,
     public_id           VARCHAR(36)  NOT NULL,
@@ -28,9 +28,15 @@ CREATE TABLE IF NOT EXISTS sessions (
     -- the session's settings; all NULL in a session created before them, which follows the defaults of config.yaml
     provider            VARCHAR(32),
     model               VARCHAR(128),
-    temperature         FLOAT,                  -- NULL with a model: the provider's default
     system_message      TEXT,
     rag_enabled         BOOLEAN,
+    -- its decoding parameters: NULL with a model means the provider's default
+    temperature         FLOAT,
+    max_tokens          INTEGER,                -- -1: no limit
+    top_k               INTEGER,
+    top_p               FLOAT,
+    repeat_penalty      FLOAT,
+    context_size        INTEGER,                -- in tokens
 
     created_at          TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at          TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -39,7 +45,9 @@ CREATE TABLE IF NOT EXISTS sessions (
     CONSTRAINT uq_sessions_knowledge_space_id UNIQUE (knowledge_space_id),
     CONSTRAINT ck_sessions_name_length CHECK (length(name) BETWEEN 1 AND 43),
     CONSTRAINT ck_sessions_settings CHECK (
-        (provider IS NULL AND model IS NULL AND temperature IS NULL AND system_message IS NULL AND rag_enabled IS NULL)
+        (provider IS NULL AND model IS NULL AND system_message IS NULL AND rag_enabled IS NULL AND temperature IS NULL
+            AND max_tokens IS NULL AND top_k IS NULL AND top_p IS NULL AND repeat_penalty IS NULL
+            AND context_size IS NULL)
         OR (provider IS NOT NULL AND model IS NOT NULL AND system_message IS NOT NULL AND rag_enabled IS NOT NULL)
     )
 );

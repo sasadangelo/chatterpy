@@ -32,9 +32,10 @@ class SessionDAO(ConversationBase):
     __tablename__ = "sessions"
     __table_args__ = (
         CheckConstraint("length(name) BETWEEN 1 AND 43", name="ck_sessions_name_length"),
-        # the settings are stored together or not at all; only the temperature can be missing among stored ones
+        # the settings are stored together or not at all; only the decoding parameters can be missing among stored ones
         CheckConstraint(
-            "(provider IS NULL AND model IS NULL AND temperature IS NULL AND system_message IS NULL "
+            "(provider IS NULL AND model IS NULL AND temperature IS NULL AND max_tokens IS NULL AND top_k IS NULL "
+            "AND top_p IS NULL AND repeat_penalty IS NULL AND context_size IS NULL AND system_message IS NULL "
             "AND rag_enabled IS NULL) OR (provider IS NOT NULL AND model IS NOT NULL AND system_message IS NOT NULL "
             "AND rag_enabled IS NOT NULL)",
             name="ck_sessions_settings",
@@ -49,9 +50,15 @@ class SessionDAO(ConversationBase):
     # NULL in the sessions created before they had settings, which follow the defaults of the configuration
     provider: Mapped[str | None] = mapped_column(String(32))
     model: Mapped[str | None] = mapped_column(String(128))
-    temperature: Mapped[float | None] = mapped_column(Float)  # NULL with a model: the provider's default
     system_message: Mapped[str | None] = mapped_column(Text)
     rag_enabled: Mapped[bool | None] = mapped_column(Boolean)
+    # the decoding parameters: NULL with a model means the provider's default
+    temperature: Mapped[float | None] = mapped_column(Float)
+    max_tokens: Mapped[int | None] = mapped_column(Integer)
+    top_k: Mapped[int | None] = mapped_column(Integer)
+    top_p: Mapped[float | None] = mapped_column(Float)
+    repeat_penalty: Mapped[float | None] = mapped_column(Float)
+    context_size: Mapped[int | None] = mapped_column(Integer)
 
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=_now, server_default=func.current_timestamp())
     updated_at: Mapped[datetime] = mapped_column(

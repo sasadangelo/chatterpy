@@ -10,6 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from chatterpy import bootstrap
+from chatterpy.conversation.domain.decoding_parameters import DecodingParameters
 from chatterpy.conversation.domain.session_settings import SessionSettings
 from chatterpy.core import AppSettings, MemoryType, ProtocolName, RagConfig, load_settings
 
@@ -107,7 +108,7 @@ models:
 def test_without_a_list_of_models_there_is_only_the_default_one(config_path: Path) -> None:
     [model] = bootstrap.available_models(load_settings(config_path))
 
-    assert (model.provider, model.model, model.temperature) == ("ollama", "llama3.1:latest", None)
+    assert (model.provider, model.model, model.parameters) == ("ollama", "llama3.1:latest", {})
 
 
 def test_the_default_model_comes_first_and_is_the_one_of_protocol_even_if_listed(config_path: Path) -> None:
@@ -115,7 +116,7 @@ def test_the_default_model_comes_first_and_is_the_one_of_protocol_even_if_listed
 
     default, other = bootstrap.available_models(load_settings(config_path))
 
-    assert (default.provider, default.model, default.temperature) == ("ollama", "llama3.1:latest", None)
+    assert (default.provider, default.model, default.parameters) == ("ollama", "llama3.1:latest", {})
     assert (other.provider, other.model, other.api_url) == ("openai", "mistral", "http://localhost:8000/v1")
     assert other.parameters == {"temperature": 0.3, "context_size": 4096}
 
@@ -133,5 +134,29 @@ def test_new_sessions_get_the_defaults_of_the_file(config_path: Path) -> None:
 
     # RAG disabled for every session is not copied: enabling it again must give every session its documents back
     assert bootstrap.default_session_settings(load_settings(config_path)) == SessionSettings(
-        provider="ollama", model="llama3.1:latest", temperature=None, system_message="Be brief.", rag_enabled=True
+        provider="ollama",
+        model="llama3.1:latest",
+        parameters=DecodingParameters(),
+        system_message="Be brief.",
+        rag_enabled=True,
     )
+
+
+def with_parameters(parameters: str) -> str:
+    name = "    name: llama3.1:latest\n"
+    return MINIMAL_CONFIG.replace(name, f"{name}    parameters: {parameters}\n")
+
+
+def test_new_sessions_get_the_decoding_parameters_of_the_file(config_path: Path) -> None:
+    config_path.write_text(with_parameters("{temperature: 0.9, max_tokens: 500, context_size: 8192, seed: 7}"))
+
+    settings = bootstrap.default_session_settings(load_settings(config_path))
+
+    assert settings.parameters == DecodingParameters(temperature=0.9, max_tokens=500, context_size=8192)
+
+
+def test_a_wrong_decoding_parameter_of_the_default_model_is_refused(config_path: Path) -> None:
+    config_path.write_text(with_parameters("{top_p: 90}"))
+
+    with pytest.raises(ValueError, match="top_p must be a number between 0 and 1, not 90"):
+        bootstrap.default_session_settings(load_settings(config_path))

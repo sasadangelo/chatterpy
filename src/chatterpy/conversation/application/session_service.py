@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
+from chatterpy.conversation.domain.decoding_parameters import DecodingParameters
 from chatterpy.conversation.domain.memory_policy import MemoryPolicy
 from chatterpy.conversation.domain.message import Message
 from chatterpy.conversation.domain.session import Session
@@ -9,7 +10,7 @@ from chatterpy.conversation.domain.session_settings import SessionSettings
 from chatterpy.conversation.ports.retrieval import RetrievalPort
 from chatterpy.conversation.ports.session_repository import SessionRepositoryPort
 from chatterpy.core import LoggerManager
-from chatterpy.model_gateway.ports.chat_model_factory import ChatModelFactoryPort, ModelSettings
+from chatterpy.model_gateway.ports.chat_model_factory import ChatModelFactoryPort, ModelSettings, ModelUnavailableError
 
 
 class SessionNotFoundError(LookupError):
@@ -128,29 +129,37 @@ class SessionService:
 
     def choose_model(self, session_id: str, provider: str, model: str) -> Session:
         """
-        Answer a session's next questions with another model, at the temperature that model is configured with.
+        Answer a session's next questions with another model, with the parameters that model is configured with.
 
         Raises:
             SessionNotFoundError: If there is no session with this ID
             ModelUnavailableError: If the model cannot be used; the session keeps its own
         """
         session: Session = self.get_session(session_id)
-        temperature: float | None = self._chat_models.find(provider, model).temperature
-        self._chat_models.get(provider, model, temperature)  # a model that cannot be set up is refused now
-        session.choose_model(provider, model, temperature)
+        configured: ModelSettings = self._chat_models.find(provider, model)
+        try:
+            parameters: DecodingParameters = DecodingParameters.from_values(configured.parameters)
+        except ValueError as e:
+            raise ModelUnavailableError(f"The model {model} ({provider}) has a wrong parameter: {e}.") from e
+        self._chat_models.get(provider, model, parameters.as_dict())  # a model that cannot be set up is refused now
+        session.choose_model(provider, model, parameters)
         return self._save_settings(session)
 
-    def change_temperature(self, session_id: str, temperature: float) -> Session:
+    def change_parameter(self, session_id: str, name: str, value: object) -> Session:
         """
-        Change the temperature of a session's model.
+        Change one decoding parameter of a session's model, for example its temperature.
 
         Raises:
             SessionNotFoundError: If there is no session with this ID
-            ValueError: If the temperature is out of range
+            ValueError: If there is no parameter with this name, or it does not accept the value
         """
         session: Session = self.get_session(session_id)
-        session.change_temperature(temperature)
+        session.change_parameter(name, value)
         return self._save_settings(session)
+
+    def ignored_parameters(self, provider: str) -> frozenset[str]:
+        """The names of the decoding parameters that have no effect with the models of a provider."""
+        return self._chat_models.ignored_parameters(provider)
 
     def change_system_message(self, session_id: str, system_message: str) -> Session:
         """
@@ -180,6 +189,6 @@ class SessionService:
         settings: SessionSettings = session.settings
         self._logger.info(
             f"Settings of session {session.id}: {settings.model} ({settings.provider}), "
-            f"temperature {settings.temperature}, RAG {'on' if settings.rag_enabled else 'off'}"
+            f"{settings.parameters}, RAG {'on' if settings.rag_enabled else 'off'}"
         )
         return session

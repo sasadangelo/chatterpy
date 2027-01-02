@@ -10,7 +10,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from chatterpy import bootstrap
 from chatterpy.core import AppSettings, LogConfig, MemoryConfig, ModelConfig, ProtocolConfig, ProtocolName, RagConfig
-from chatterpy.model_gateway.adapters import ollama_chat_model, openai_chat_model
+from chatterpy.model_gateway.adapters import ollama_chat_model, openai_chat_model, watsonx_chat_model
 from chatterpy.model_gateway.adapters.factory import create_chat_model, create_embedding_model
 from chatterpy.model_gateway.adapters.langchain_chat_model import LangChainChatModelAdapter, to_langchain
 from chatterpy.model_gateway.adapters.ollama_chat_model import OllamaChatModelAdapter
@@ -53,6 +53,20 @@ def test_openai_repeat_penalty_becomes_frequency_penalty() -> None:
     translated = openai_chat_model.translate_parameters({"repeat_penalty": 1.1, "temperature": 1, "top_p": None})
 
     assert translated == {"frequency_penalty": 1.1, "temperature": 1}
+
+
+def test_openai_requests_have_no_parameter_the_api_does_not_know() -> None:
+    translated = openai_chat_model.translate_parameters({"top_k": 40, "context_size": 8192, "max_tokens": 500})
+
+    assert translated == {"max_tokens": 500}
+
+
+def test_watsonx_parameters_get_the_names_of_its_chat_api() -> None:
+    translated = watsonx_chat_model.translate_parameters(
+        {"repeat_penalty": 1.1, "top_k": 40, "context_size": 8192, "max_tokens": 500, "top_p": None}
+    )
+
+    assert translated == {"repetition_penalty": 1.1, "max_tokens": 500}
 
 
 def test_unsupported_embedding_provider_is_refused() -> None:

@@ -22,6 +22,7 @@ from chatterpy.conversation.adapters.sqlalchemy_session_repository import SqlAlc
 from chatterpy.conversation.application.answering_service import AnsweringService
 from chatterpy.conversation.application.session_service import SessionService
 from chatterpy.conversation.application.summarising_service import SummarisingService
+from chatterpy.conversation.domain.decoding_parameters import DecodingParameters
 from chatterpy.conversation.domain.memory_policy import MemoryKind, MemoryPolicy
 from chatterpy.conversation.domain.session_settings import SessionSettings
 from chatterpy.core import (
@@ -161,12 +162,15 @@ def default_session_settings(settings: AppSettings) -> SessionSettings:
     """
     The settings a new session copies. Its RAG is on even when `rag.enabled` is false: that setting turns RAG off for
     every session, and turning it on again must not leave behind sessions with their own RAG off.
+
+    Raises:
+        ValueError: If a decoding parameter of the default model has a value it does not accept
     """
     default: ModelSettings = model_settings(settings.protocol)
     return SessionSettings(
         provider=default.provider,
         model=default.model,
-        temperature=default.temperature,
+        parameters=DecodingParameters.from_values(default.parameters),
         system_message=settings.system_message,
         rag_enabled=True,
     )
@@ -221,7 +225,7 @@ def build_chat_services(settings: AppSettings) -> ChatServices:
     chat_models: ChatModelFactoryPort = build_chat_model_factory(settings)
     defaults: SessionSettings = default_session_settings(settings)
     # created now, so a default model that cannot be set up is reported at start and not at the first question
-    chat_models.get(defaults.provider, defaults.model, defaults.temperature)
+    chat_models.get(defaults.provider, defaults.model, defaults.parameters.as_dict())
     logger.info(f"System Message: {settings.system_message}")
 
     policy: MemoryPolicy = memory_policy(settings.memory)

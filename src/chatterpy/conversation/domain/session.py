@@ -8,6 +8,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 from chatterpy.conversation.domain.conversation import Conversation
+from chatterpy.conversation.domain.decoding_parameters import DecodingParameters
 from chatterpy.conversation.domain.memory_policy import MemoryPolicy
 from chatterpy.conversation.domain.session_settings import SessionSettings
 
@@ -22,7 +23,6 @@ class Session:
 
     DEFAULT_NAME = "New chat"
     NAME_LENGTH = 40
-    MAX_TEMPERATURE = 2.0  # the highest value the providers accept
 
     def __init__(
         self,
@@ -34,7 +34,7 @@ class Session:
     ) -> None:
         """
         Args:
-            settings: The model, its temperature, the system message and whether the documents are used
+            settings: The model, its decoding parameters, the system message and whether the documents are used
             memory_policy: Decides which part of the history is sent to the model
             session_id: The session ID; a new UUID if not given
             name: The session name; the default name if not given
@@ -100,20 +100,18 @@ class Session:
             raise ValueError("A session name cannot be empty")
         self._name = shortened
 
-    def choose_model(self, provider: str, model: str, temperature: float | None) -> None:
-        """Answer with another model, from the next question, with the temperature that model is configured with."""
-        self._settings = replace(self._settings, provider=provider, model=model, temperature=temperature)
+    def choose_model(self, provider: str, model: str, parameters: DecodingParameters) -> None:
+        """Answer with another model, from the next question, with the parameters that model is configured with."""
+        self._settings = replace(self._settings, provider=provider, model=model, parameters=parameters)
 
-    def change_temperature(self, temperature: float) -> None:
+    def change_parameter(self, name: str, value: object) -> None:
         """
-        Make the answers more or less creative.
+        Change one of the decoding parameters, for example the temperature, to make the answers more or less creative.
 
         Raises:
-            ValueError: If the temperature is not between 0 and 2
+            ValueError: If there is no parameter with this name, or it does not accept the value
         """
-        if not 0 <= temperature <= self.MAX_TEMPERATURE:
-            raise ValueError(f"The temperature must be between 0 and {self.MAX_TEMPERATURE:g}")
-        self._settings = replace(self._settings, temperature=temperature)
+        self._settings = replace(self._settings, parameters=self._settings.parameters.with_value(name, value))
 
     def change_system_message(self, system_message: str) -> None:
         """

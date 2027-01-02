@@ -2,6 +2,7 @@
 # Copyright (c) 2027 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
+from collections.abc import Mapping
 from typing import Protocol
 
 from chatterpy.model_gateway.domain.model_settings import ModelSettings
@@ -16,7 +17,7 @@ class ModelUnavailableError(Exception):
 
 
 class ChatModelFactoryPort(Protocol):
-    """The chat models that can be used, each of them with the temperature a session asks for."""
+    """The chat models that can be used, each of them with the decoding parameters a session asks for."""
 
     def available_models(self) -> list[ModelSettings]:
         """The models to choose from, the default one first."""
@@ -31,16 +32,21 @@ class ChatModelFactoryPort(Protocol):
         """
         ...
 
-    def get(self, provider: str, model: str, temperature: float | None) -> ChatModelPort:
+    def get(self, provider: str, model: str, parameters: Mapping[str, float | None]) -> ChatModelPort:
         """
         The chat model to use, the same object for the same arguments.
 
         Args:
             provider: The provider of an available model
             model: The name of an available model
-            temperature: Used instead of the one in the model's settings; None leaves it to the provider
+            parameters: By name, used instead of those in the model's settings; None leaves one to the provider. The
+                parameters of the settings that are not named here stay as they are
 
         Raises:
             ModelUnavailableError: If it is not among the available models, or cannot be set up
         """
+        ...
+
+    def ignored_parameters(self, provider: str) -> frozenset[str]:
+        """The names of the parameters a provider has no equivalent for: they are not sent to it."""
         ...

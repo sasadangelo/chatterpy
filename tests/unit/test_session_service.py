@@ -10,6 +10,7 @@ import pytest
 
 from chatterpy.conversation.adapters.in_memory_session_repository import InMemorySessionRepositoryAdapter
 from chatterpy.conversation.application.session_service import SessionNotFoundError, SessionService
+from chatterpy.conversation.domain.decoding_parameters import DecodingParameters
 from chatterpy.conversation.domain.memory_policy import MemoryPolicy
 from chatterpy.conversation.domain.message import Message, Role
 from chatterpy.conversation.domain.session_settings import SessionSettings
@@ -116,21 +117,38 @@ def test_changing_the_settings_of_a_session_leaves_the_others_alone() -> None:
     changed, other = service.create_session(), service.create_session()
 
     service.choose_model(changed.id, "ollama", "other")
-    service.change_temperature(changed.id, 0.2)
+    service.change_parameter(changed.id, "temperature", 0.2)
+    service.change_parameter(changed.id, "max_tokens", "300")
     service.change_system_message(changed.id, "  Be brief.\n")
     service.use_documents(changed.id, False)
 
-    assert service.get_session(changed.id).settings == SessionSettings("ollama", "other", 0.2, "Be brief.", False)
+    assert service.get_session(changed.id).settings == SessionSettings(
+        "ollama", "other", DecodingParameters(temperature=0.2, max_tokens=300), "Be brief.", False
+    )
     assert service.get_session(other.id).settings == SETTINGS
     assert service.create_session().settings == SETTINGS
 
 
-@pytest.mark.parametrize("configured", [0.2, None])
-def test_a_chosen_model_brings_the_temperature_it_is_configured_with(configured: float | None) -> None:
-    service = make_service(chat_models=two_models(temperatures={"other": configured}))
+def test_a_chosen_model_brings_the_parameters_it_is_configured_with() -> None:
+    configured: dict[str, object] = {"top_p": 0.5, "context_size": 4096, "seed": 7}
+    service = make_service(chat_models=two_models(parameters={"other": configured}))
+    session = service.create_session()
+    service.change_parameter(session.id, "max_tokens", 300)
+
+    settings = service.choose_model(session.id, "ollama", "other").settings
+
+    assert settings.parameters == DecodingParameters(top_p=0.5, context_size=4096)
+
+
+@pytest.mark.parametrize("wrong", [{"temperature": "0,2"}, {"temperature": 3}, {"context_size": -5}])
+def test_a_model_configured_with_a_wrong_parameter_is_refused(wrong: dict[str, object]) -> None:
+    service = make_service(chat_models=two_models(parameters={"other": wrong}))
     session = service.create_session()
 
-    assert service.choose_model(session.id, "ollama", "other").settings.temperature == configured
+    with pytest.raises(ModelUnavailableError, match="other \\(ollama\\) has a wrong parameter: .* must be"):
+        service.choose_model(session.id, "ollama", "other")
+
+    assert service.get_session(session.id).settings == SETTINGS
 
 
 @pytest.mark.parametrize("model", ["unknown", "other"])
@@ -150,7 +168,7 @@ def test_a_temperature_out_of_range_is_refused(temperature: float) -> None:
     session = service.create_session()
 
     with pytest.raises(ValueError, match="between 0 and 2"):
-        service.change_temperature(session.id, temperature)
+        service.change_parameter(session.id, "temperature", temperature)
 
     assert service.get_session(session.id).settings == SETTINGS
 

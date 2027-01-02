@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import sessionmaker
 
 from chatterpy.conversation.adapters.sqlalchemy_models import MessageDAO, SessionDAO
+from chatterpy.conversation.domain.decoding_parameters import DecodingParameters
 from chatterpy.conversation.domain.memory_policy import MemoryPolicy
 from chatterpy.conversation.domain.message import Message, Role
 from chatterpy.conversation.domain.session import Session
@@ -108,7 +109,14 @@ class SqlAlchemySessionRepositoryAdapter:
         return SessionSettings(
             provider=dao.provider,
             model=dao.model,
-            temperature=dao.temperature,
+            parameters=DecodingParameters(
+                temperature=dao.temperature,
+                max_tokens=dao.max_tokens,
+                top_k=dao.top_k,
+                top_p=dao.top_p,
+                repeat_penalty=dao.repeat_penalty,
+                context_size=dao.context_size,
+            ),
             system_message=dao.system_message,
             rag_enabled=dao.rag_enabled,
         )
@@ -117,9 +125,14 @@ class SqlAlchemySessionRepositoryAdapter:
 def _store_settings(dao: SessionDAO, settings: SessionSettings) -> None:
     dao.provider = settings.provider
     dao.model = settings.model
-    dao.temperature = settings.temperature
     dao.system_message = settings.system_message
     dao.rag_enabled = settings.rag_enabled
+    dao.temperature = settings.parameters.temperature
+    dao.max_tokens = settings.parameters.max_tokens
+    dao.top_k = settings.parameters.top_k
+    dao.top_p = settings.parameters.top_p
+    dao.repeat_penalty = settings.parameters.repeat_penalty
+    dao.context_size = settings.parameters.context_size
 
 
 def _to_dao(session_id: int, message: Message) -> MessageDAO:

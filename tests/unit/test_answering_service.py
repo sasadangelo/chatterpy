@@ -10,6 +10,7 @@ from chatterpy.conversation.adapters.in_memory_session_repository import InMemor
 from chatterpy.conversation.application.answering_service import CONTEXT_PREAMBLE, AnsweringService
 from chatterpy.conversation.application.session_service import SessionNotFoundError, SessionService
 from chatterpy.conversation.application.summarising_service import SummarisingService
+from chatterpy.conversation.domain.decoding_parameters import DecodingParameters
 from chatterpy.conversation.domain.memory_policy import MemoryKind, MemoryPolicy
 from chatterpy.conversation.domain.message import Role
 from chatterpy.conversation.ports.retrieval import RetrievalPort
@@ -204,11 +205,11 @@ def test_changed_settings_apply_from_the_next_question() -> None:
     chat = Chat(FakeRetrieval(enabled=False))
     chat.ask("first")
 
-    chat.sessions.change_temperature(chat.session_id, 0.1)
+    chat.sessions.change_parameter(chat.session_id, "top_k", 20)
     chat.sessions.change_system_message(chat.session_id, "Answer in verse.")
     chat.ask("second")
 
-    assert chat.chat_models.requested[-1] == ("ollama", "m", 0.1)
+    assert chat.chat_models.requested[-1] == ("ollama", "m", DecodingParameters(temperature=0.9, top_k=20).as_dict())
     assert [m.content for m in chat.chat_model.streamed[1]] == ["Answer in verse.", "first", "Hello", "second"]
 
 

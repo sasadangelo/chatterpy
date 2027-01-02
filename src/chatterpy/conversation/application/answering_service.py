@@ -80,7 +80,9 @@ class AnsweringService:
             raise SessionNotFoundError(session_id)
 
         settings: SessionSettings = session.settings
-        chat_model: ChatModelPort = self._chat_models.get(settings.provider, settings.model, settings.temperature)
+        chat_model: ChatModelPort = self._chat_models.get(
+            settings.provider, settings.model, settings.parameters.as_dict()
+        )
         self._logger.info(f"Session {session.id} answers with {settings.model} ({settings.provider})")
 
         context: list[str] | None = None

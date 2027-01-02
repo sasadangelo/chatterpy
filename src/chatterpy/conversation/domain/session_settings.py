@@ -4,6 +4,8 @@
 # -----------------------------------------------------------------------------
 from dataclasses import dataclass
 
+from chatterpy.conversation.domain.decoding_parameters import DecodingParameters
+
 
 @dataclass(frozen=True)
 class SessionSettings:
@@ -15,6 +17,6 @@ class SessionSettings:
 
     provider: str
     model: str
-    temperature: float | None  # None: the provider's default
+    parameters: DecodingParameters
     system_message: str
     rag_enabled: bool = True

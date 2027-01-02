@@ -9,9 +9,10 @@ from chatterpy.core import AppSettings, LoggerManager
 from chatterpy.interfaces.cli.add_documents import add_documents
 from chatterpy.interfaces.cli.session_settings import (
     CHOOSE_ANOTHER_MODEL,
+    PARAMETER_COMMANDS,
+    change_parameter,
     change_rag,
     change_system_message,
-    change_temperature,
     describe_settings,
     model_label,
 )
@@ -65,7 +66,8 @@ print("  /add         - Add documents to the current session: /add <PDF file, fo
 print("  /sources     - List the documents of the current session")
 print("  /settings    - Show the settings of the current session")
 print("  /model       - Choose the model of the current session")
-print("  /temperature - Change the temperature of the current session: /temperature <0-2>")
+print("  /temperature, /max_tokens, /top_k, /top_p, /repeat_penalty, /context_size")
+print("               - Change a parameter of the model in the current session: /temperature <number>")
 print("  /system      - Change the system message of the current session: /system <instructions>")
 print("  /rag         - Use the documents of the current session or not: /rag on|off")
 print("  quit         - Exit the application")
@@ -139,8 +141,7 @@ def choose_model() -> None:
     except ModelUnavailableError as e:
         print(f"✗ {e}")
         return
-    settings = session.settings
-    print(f"✓ Model of this session: {model_label(settings.provider, settings.model, settings.temperature)}")
+    print(f"✓ Model of this session: {model_label(session.settings)}")
 
 
 def print_outcome(success: bool, message: str) -> None:
@@ -197,15 +198,18 @@ def handle_command(command: str) -> None:
 
     elif cmd == "/settings":
         session_settings = session_service.get_session(Selection.session_id).settings
-        print("\nSettings of this session:")
-        print(describe_settings(session_settings, rag_available=services.knowledge.retrieval.is_enabled()))
-        print()
+        shown: str = describe_settings(
+            session_settings,
+            rag_available=services.knowledge.retrieval.is_enabled(),
+            ignored_parameters=session_service.ignored_parameters(session_settings.provider),
+        )
+        print(f"\nSettings of this session:\n{shown}\n")
 
     elif cmd == "/model":
         choose_model()
 
-    elif name == "/temperature":
-        print_outcome(*change_temperature(session_service, Selection.session_id, argument))
+    elif name in PARAMETER_COMMANDS:
+        print_outcome(*change_parameter(session_service, Selection.session_id, name.removeprefix("/"), argument))
 
     elif name == "/system":
         print_outcome(*change_system_message(session_service, Selection.session_id, argument))
@@ -223,7 +227,7 @@ def handle_command(command: str) -> None:
         print(f"✗ Unknown command: {command}")
         print(
             "Available commands: /new, /delete, /list, /switch, /clear, /add, /sources, "
-            "/settings, /model, /temperature, /system, /rag"
+            f"/settings, /model, {', '.join(PARAMETER_COMMANDS)}, /system, /rag"
         )
 
 
