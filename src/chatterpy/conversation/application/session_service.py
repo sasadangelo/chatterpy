@@ -2,12 +2,15 @@
 # Copyright (c) 2026 Salvatore D'Angelo, Code4Projects
 # Licensed under the MIT License. See LICENSE.md for details.
 # -----------------------------------------------------------------------------
+from chatterpy.conversation.domain.decoding_parameters import DecodingParameters
 from chatterpy.conversation.domain.memory_policy import MemoryPolicy
 from chatterpy.conversation.domain.message import Message
 from chatterpy.conversation.domain.session import Session
+from chatterpy.conversation.domain.session_settings import SessionSettings
 from chatterpy.conversation.ports.retrieval import RetrievalPort
 from chatterpy.conversation.ports.session_repository import SessionRepositoryPort
 from chatterpy.core import LoggerManager
+from chatterpy.model_gateway.ports.chat_model_factory import ChatModelFactoryPort, ModelSettings, ModelUnavailableError
 
 
 class SessionNotFoundError(LookupError):
@@ -20,7 +23,7 @@ class SessionNotFoundError(LookupError):
 
 class SessionService:
     """
-    Creates, lists, renames, clears and deletes sessions.
+    Creates, lists, renames, clears and deletes sessions, and changes their settings.
 
     Every operation names its session: which session a person is looking at is kept by the interface (the CLI, a
     browser tab), not here. Each session owns one knowledge space in the Knowledge context, with the same ID.
@@ -28,27 +31,30 @@ class SessionService:
 
     def __init__(
         self,
-        system_message: str,
+        default_settings: SessionSettings,
         memory_policy: MemoryPolicy,
         sessions: SessionRepositoryPort,
         retrieval: RetrievalPort,
+        chat_models: ChatModelFactoryPort,
     ) -> None:
         """
         Args:
-            system_message: The system prompt that defines the AI's behavior for all sessions
+            default_settings: The settings a new session starts with
             memory_policy: Which part of each session's history the model receives
             sessions: Where the sessions are kept
             retrieval: The Knowledge context, to create and delete each session's knowledge space
+            chat_models: The chat models a session can choose from
         """
         self._logger = LoggerManager.get_logger(name=self.__class__.__name__)
-        self._system_message: str = system_message
+        self._default_settings: SessionSettings = default_settings
         self._memory_policy: MemoryPolicy = memory_policy
         self._sessions: SessionRepositoryPort = sessions
         self._retrieval: RetrievalPort = retrieval
+        self._chat_models: ChatModelFactoryPort = chat_models
 
     def create_session(self) -> Session:
-        """Create a session with the default name, and its knowledge space with the same ID."""
-        session = Session(system_message=self._system_message, memory_policy=self._memory_policy)
+        """Create a session with the default name and settings, and its knowledge space with the same ID."""
+        session = Session(settings=self._default_settings, memory_policy=self._memory_policy)
         self._retrieval.create_knowledge_space(knowledge_space_id=session.knowledge_space_id)
         self._sessions.save(session)
         self._logger.info(f"Session created: {session.id} with knowledge space {session.knowledge_space_id}")
@@ -116,3 +122,74 @@ class SessionService:
             SessionNotFoundError: If there is no session with this ID
         """
         return self.get_session(session_id).conversation.get_full_history()
+
+    def available_models(self) -> list[ModelSettings]:
+        """The chat models a session can choose from, the default one first."""
+        return self._chat_models.available_models()
+
+    def choose_model(self, session_id: str, provider: str, model: str) -> Session:
+        """
+        Answer a session's next questions with another model, with the parameters that model is configured with.
+
+        Raises:
+            SessionNotFoundError: If there is no session with this ID
+            ModelUnavailableError: If the model cannot be used; the session keeps its own
+        """
+        session: Session = self.get_session(session_id)
+        configured: ModelSettings = self._chat_models.find(provider, model)
+        try:
+            parameters: DecodingParameters = DecodingParameters.from_values(configured.parameters)
+        except ValueError as e:
+            raise ModelUnavailableError(f"The model {model} ({provider}) has a wrong parameter: {e}.") from e
+        self._chat_models.get(provider, model, parameters.as_dict())  # a model that cannot be set up is refused now
+        session.choose_model(provider, model, parameters)
+        return self._save_settings(session)
+
+    def change_parameter(self, session_id: str, name: str, value: object) -> Session:
+        """
+        Change one decoding parameter of a session's model, for example its temperature.
+
+        Raises:
+            SessionNotFoundError: If there is no session with this ID
+            ValueError: If there is no parameter with this name, or it does not accept the value
+        """
+        session: Session = self.get_session(session_id)
+        session.change_parameter(name, value)
+        return self._save_settings(session)
+
+    def ignored_parameters(self, provider: str) -> frozenset[str]:
+        """The names of the decoding parameters that have no effect with the models of a provider."""
+        return self._chat_models.ignored_parameters(provider)
+
+    def change_system_message(self, session_id: str, system_message: str) -> Session:
+        """
+        Change the instructions a session's model receives.
+
+        Raises:
+            SessionNotFoundError: If there is no session with this ID
+            ValueError: If the system message is empty
+        """
+        session: Session = self.get_session(session_id)
+        session.change_system_message(system_message)
+        return self._save_settings(session)
+
+    def use_documents(self, session_id: str, enabled: bool) -> Session:
+        """
+        Choose whether a session's answers use its documents. With RAG disabled for every session they never do.
+
+        Raises:
+            SessionNotFoundError: If there is no session with this ID
+        """
+        session: Session = self.get_session(session_id)
+        session.use_documents(enabled)
+        return self._save_settings(session)
+
+    def _save_settings(self, session: Session) -> Session:
+        """Store the settings a person has chosen, which from now on no longer follow the defaults."""
+        self._sessions.save_settings(session)
+        settings: SessionSettings = session.settings
+        self._logger.info(
+            f"Settings of session {session.id}: {settings.model} ({settings.provider}), "
+            f"{settings.parameters}, RAG {'on' if settings.rag_enabled else 'off'}"
+        )
+        return session

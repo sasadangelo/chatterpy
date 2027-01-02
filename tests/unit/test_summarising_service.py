@@ -14,7 +14,7 @@ def test_summary_of_questions_and_answers() -> None:
     chat_model = FakeChatModel(fragments=[], summary="the summary")
     messages = [Message(Role.USER, "question 1"), Message(Role.ASSISTANT, "answer 1")]
 
-    summary = SummarisingService(chat_model).summarise(messages)
+    summary = SummarisingService().summarise(chat_model, messages)
 
     assert summary.role is Role.SUMMARY
     assert summary.content == "Summary of previous interactions: the summary"

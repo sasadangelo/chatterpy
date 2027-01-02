@@ -9,12 +9,13 @@ from datetime import UTC, datetime, timedelta
 from chatterpy.conversation.adapters.in_memory_session_repository import InMemorySessionRepositoryAdapter
 from chatterpy.conversation.domain.memory_policy import MemoryPolicy
 from chatterpy.conversation.domain.session import Session
+from tests.unit.fakes import SETTINGS
 
 NOW = datetime(2026, 12, 12, tzinfo=UTC)
 
 
 def session(minutes: int) -> Session:
-    return Session(system_message="sys", memory_policy=MemoryPolicy(), created_at=NOW + timedelta(minutes=minutes))
+    return Session(settings=SETTINGS, memory_policy=MemoryPolicy(), created_at=NOW + timedelta(minutes=minutes))
 
 
 def test_save_get_list_delete() -> None:
@@ -40,3 +41,16 @@ def test_saving_again_keeps_one_session() -> None:
     repository.save(first)
 
     assert [s.name for s in repository.list()] == ["Renamed"]
+
+
+def test_settings_are_saved_only_for_a_session_that_is_still_there() -> None:
+    repository = InMemorySessionRepositoryAdapter()
+    kept, deleted = session(0), session(1)
+    repository.save(kept)
+
+    kept.change_parameter("top_k", 20)
+    repository.save_settings(kept)
+    repository.save_settings(deleted)
+
+    assert repository.list() == [kept]
+    assert repository.list()[0].settings.parameters.top_k == 20

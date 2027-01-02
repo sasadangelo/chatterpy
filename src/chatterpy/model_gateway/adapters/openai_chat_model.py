@@ -9,14 +9,19 @@ from langchain_openai import ChatOpenAI
 from chatterpy.core import LoggerManager
 from chatterpy.model_gateway.adapters.langchain_chat_model import LangChainChatModelAdapter
 
+# The API has no such parameters, and the client refuses a request that has them
+OPENAI_IGNORED_PARAMETERS: frozenset[str] = frozenset({"context_size", "top_k"})
+
 
 def translate_parameters(parameters: dict[str, Any]) -> dict[str, Any]:
     """
     Translate semantic config parameters into OpenAI parameters.
 
-    `repeat_penalty` becomes `frequency_penalty`; parameters without a value are left out.
+    `repeat_penalty` becomes `frequency_penalty`; the ignored parameters and those without a value are left out.
     """
-    params: dict[str, Any] = {key: value for key, value in parameters.items() if value is not None}
+    params: dict[str, Any] = {
+        key: value for key, value in parameters.items() if value is not None and key not in OPENAI_IGNORED_PARAMETERS
+    }
     if "repeat_penalty" in params:
         params["frequency_penalty"] = params.pop("repeat_penalty")
     return params

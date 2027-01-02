@@ -11,7 +11,7 @@ creates each part.
 chatterpy/
 ├── src/chatterpy/
 │   ├── conversation/                  # bounded context: sessions, messages, answers
-│   │   ├── domain/                    # Session, Message, SessionSettings, MemoryPolicy
+│   │   ├── domain/                    # Session, Message, SessionSettings, DecodingParameters, MemoryPolicy
 │   │   ├── application/               # SessionService, AnsweringService, SummarisingService
 │   │   ├── ports/                     # SessionRepositoryPort, RetrievalPort
 │   │   └── adapters/                  # SqlAlchemySessionRepositoryAdapter, InMemorySessionRepositoryAdapter
@@ -21,9 +21,11 @@ chatterpy/
 │   │   ├── ports/                     # VectorStorePort, SourceLoaderPort, TextSplitterPort, repository ports
 │   │   └── adapters/                  # QdrantVectorStoreAdapter, Pdf/WikipediaSourceLoaderAdapter, SqlAlchemy*
 │   ├── model_gateway/                 # bounded context: chat and embedding models
-│   │   ├── domain/                    # ChatMessage (ModelSettings in roadmap step 2)
-│   │   ├── ports/                     # ChatModelPort (publishes ChatMessage), ChatModelFactoryPort, EmbeddingModelPort
-│   │   └── adapters/                  # Ollama/OpenAI/WatsonxChatModelAdapter, OllamaEmbeddingModelAdapter
+│   │   ├── domain/                    # ChatMessage, ModelSettings
+│   │   ├── ports/                     # ChatModelPort (publishes ChatMessage), ChatModelFactoryPort (publishes
+│   │   │                              # ModelSettings), EmbeddingModelPort
+│   │   └── adapters/                  # LangChainChatModelFactoryAdapter, Ollama/OpenAI/WatsonxChatModelAdapter,
+│   │                                  # OllamaEmbeddingModelAdapter
 │   ├── identity/                      # bounded context: users and authentication (roadmap step 4)
 │   │   ├── domain/                    # User, Credentials
 │   │   ├── application/               # RegistrationService, AuthenticationService
@@ -72,7 +74,7 @@ A port's name ends in `Port`; an adapter's name ends in `Adapter` and starts wit
 | ------------ | --------------------------------------- | --------- | ------------------------------------------------------------------------ |
 | conversation | `SessionRepositoryPort`                 | Outbound  | `SqlAlchemySessionRepositoryAdapter`; `InMemorySessionRepositoryAdapter` |
 | conversation | `RetrievalPort`                         | Outbound  | `knowledge.application.RetrievalService`                                 |
-| conversation | `ChatModelFactoryPort`                  | Outbound  | `model_gateway` adapters                                                 |
+| conversation | `ChatModelFactoryPort`                  | Outbound  | `LangChainChatModelFactoryAdapter`; fake (tests)                         |
 | knowledge    | `VectorStorePort`                       | Outbound  | `QdrantVectorStoreAdapter` (local or server); in-memory fake (tests)     |
 | knowledge    | `SourceLoaderPort`                      | Outbound  | `PdfSourceLoaderAdapter`, `WikipediaSourceLoaderAdapter`                 |
 | knowledge    | `TextSplitterPort`                      | Outbound  | `TokenTextSplitterAdapter`                                               |
@@ -89,7 +91,9 @@ A port's name ends in `Port`; an adapter's name ends in `Adapter` and starts wit
 3. A context uses another context only through that context's `ports` or application services, never its `domain`
    internals or `adapters`.
 4. Only `adapters` import LangChain, Qdrant, SQLAlchemy/sqlite3, Wikipedia-API or pypdf.
-5. Only `bootstrap.py` builds concrete adapters.
+5. Only `bootstrap.py` builds concrete adapters, with one exception: `LangChainChatModelFactoryAdapter`, which
+   `bootstrap.py` builds, creates the chat model adapters while the application runs, when a session first needs them
+   ([ADR-006](decisions.md#adr-006--chat-models-are-created-per-session-settings)).
 6. `clients/` never import backend code.
 7. `identity` imports no other context and no context imports it: the others know a user only by an owner ID
    ([ADR-015](decisions.md#adr-015--identity-is-self-contained-ready-to-be-extracted-and-reused)).
@@ -118,13 +122,13 @@ sequenceDiagram
     API->>API: authenticate user
     API->>Ans: ask(user, session id, text)
     Ans->>Repo: load session
-    Ans->>Ans: check owner, resolve settings
+    Ans->>Ans: check owner
+    Ans->>Fac: chat model for the session's settings
+    Fac-->>Ans: model
     opt RAG enabled for the session
         Ans->>Ret: retrieve(knowledge space, text)
         Ret-->>Ans: chunks
     end
-    Ans->>Fac: chat model for settings
-    Fac-->>Ans: model
     loop answer fragments
         Ans-->>API: fragment
         API-->>Web: text frame

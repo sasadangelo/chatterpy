@@ -18,9 +18,57 @@ protocol:
       ...
 ```
 
+This is the default model: a new session starts with it, with the parameters set here, and keeps both. If you change
+`protocol` later, the sessions that already have their settings stay on the earlier model, so add it to `models` (below),
+or choose another model in each of them.
+
+### More Models
+
+`models` is optional. It lists other models a session can choose, so that two sessions can use two different ones in the
+same run. Each entry is written like `protocol`, with its own provider, URL, parameters and context size:
+
+```
+models:
+  - name: "ollama"
+    api_url: http://localhost:11434
+    model:
+      name: "qwen2.5:0.5b"
+      parameters:
+        temperature: 0.2
+        context_size: 8192
+  - name: "openai"
+    api_url: "https://api.openai.com/v1"
+    model:
+      name: "gpt-4"
+```
+
+- The model of `protocol` is always available and need not be listed; if it is, the values of `protocol` are used.
+- A session remembers its model by provider and name, so the same pair cannot be listed twice.
+- A session copies the [decoding parameters](#decoding-parameters) of its model when it starts to use it, and can then
+  change them. The URL and any other parameter are read from this file at every start.
+- If the model of a session is no longer here, a question in that session gets a message that asks to choose another one.
+
+### Settings of a Session
+
+Each session has its own model, decoding parameters, system message and RAG switch. A new session copies the defaults of
+this file and keeps them; sessions created before version 0.6.0 follow the file until you set one of their settings, even
+to the value it already has, and then keep them all. In the CLI:
+
+| Command                 | What it does                                                                                                    |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `/settings`             | Shows the settings of the current session                                                                       |
+| `/model`                | Lists the models and asks for one; the session takes all the decoding parameters set for that model in the file |
+| `/<parameter> <number>` | Changes one [decoding parameter](#decoding-parameters), for example `/temperature 0.2` or `/max_tokens 800`     |
+| `/system <text>`        | Changes the system message                                                                                      |
+| `/rag on` `/rag off`    | Uses the documents of the session in the answers, or not                                                        |
+
+`/model 2` chooses the second model of the list without showing it. A change applies from the next question, and only to
+that session. To go back to the parameters of the file, choose the same model again with `/model`.
+
 ### Decoding Parameters
 
-Configure the decoding parameters of the model:
+Configure the decoding parameters of the model. A session copies them and can change each one with the command of the same
+name:
 
 ```
 protocol:
@@ -33,6 +81,23 @@ protocol:
       repeat_penalty: 1.1
       context_size: 8192
 ```
+
+| Parameter        | What it does                                            | Values                                                     | Ollama           | OpenAI                  | WatsonX              |
+| ---------------- | ------------------------------------------------------- | ---------------------------------------------------------- | ---------------- | ----------------------- | -------------------- |
+| `temperature`    | How much the answers vary                               | 0 to 2                                                     | `temperature`    | `temperature`           | `temperature`        |
+| `max_tokens`     | The longest answer, in tokens                           | 1 or more, or -1 for no limit where the provider allows it | `num_predict`    | `max_completion_tokens` | `max_tokens`         |
+| `top_k`          | How many of the most likely tokens are considered       | 0 or more                                                  | `top_k`          | not used                | not used             |
+| `top_p`          | Considers the most likely tokens up to this probability | 0 to 1                                                     | `top_p`          | `top_p`                 | `top_p`              |
+| `repeat_penalty` | How much repetitions are discouraged                    | 0 to 2                                                     | `repeat_penalty` | `frequency_penalty`     | `repetition_penalty` |
+| `context_size`   | How much text the model reads at once, in tokens        | 1 or more                                                  | `num_ctx`        | not used                | not used             |
+
+- A parameter left out has the provider's default.
+- A value out of range is an error: for the model of `protocol` ChatterPy does not start, for one of `models` the message
+  appears when a session chooses it.
+- "Not used" means that the provider's chat API has no such parameter: it is not sent, and `/settings` says so.
+- The same number does not mean the same in every provider: no penalty is 1 for `repeat_penalty` in Ollama, but 0 for the
+  `frequency_penalty` of OpenAI.
+- Parameters with other names, such as `seed`, are passed to the provider as they are, and cannot be changed in a session.
 
 ### Logging
 
@@ -50,7 +115,7 @@ log:
 
 ### System Message
 
-Configure the system message:
+Configure the system message a new session starts with:
 
 ```
 system_message: |
@@ -89,7 +154,7 @@ datawave_log:
 
 ## RAG Parameters
 
-These parameters configure the Retrieval-Augmented Generation (RAG) component, which is enabled by default: set `enabled: false` to chat without retrieval. ChatterPy currently supports Ollama embedding models (by default `embeddinggemma-2:570m`, 768 dimensions) and Qdrant in local mode as the vector store:
+These parameters configure the Retrieval-Augmented Generation (RAG) component, which is enabled by default: set `enabled: false` to chat without retrieval in every session, whatever the settings of each one. With `enabled: true`, `/rag off` in the CLI turns it off for one session: its documents stay, and more can be added, but its answers do not use them. ChatterPy currently supports Ollama embedding models (by default `embeddinggemma-2:570m`, 768 dimensions) and Qdrant in local mode as the vector store:
 
 ````
 rag:

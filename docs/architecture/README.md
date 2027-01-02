@@ -1,6 +1,6 @@
 # Architecture — Chatterpy
 
-_Last updated: 2027-01-01_
+_Last updated: 2027-01-02_
 
 ## Overview
 
@@ -139,3 +139,6 @@ This architecture changed two points of the [domain design](../domain-design/REA
 | 0.5     | 2027-01-01 | Migration step 1: ADR-009 implemented (one database, tables per context, migrations at start); ADR-011 source ID in each chunk; ADR-012 statuses in use, stale runs; dependency rule 8; Source an entity |
 | 0.6     | 2027-01-01 | Layer map: the web client starts in `clients/web/`, then moves to its own repository                                                                                                                     |
 | 0.7     | 2027-01-01 | ADR-009: the migrations run with foreign keys off on SQLite                                                                                                                                              |
+| 0.8     | 2027-01-01 | ADR-006 implemented: `ChatModelFactoryPort`, models described in `config.yaml` and chosen by each session; layer map updated                                                                             |
+| 0.9     | 2027-01-02 | ADR-006: the chat models are created with all the decoding parameters of a session, not only the temperature                                                                                             |
+| 1.0     | 2027-01-02 | Layer map, rule 5: `LangChainChatModelFactoryAdapter` creates the chat model adapters (ADR-006)                                                                                                          |

@@ -1,6 +1,6 @@
 # Requirements — Chatterpy
 
-_Last updated: 2027-01-01_
+_Last updated: 2027-01-02_
 
 ## Overview
 
@@ -8,18 +8,18 @@ Chatterpy is a local chatbot with Retrieval-Augmented Generation (RAG). It lets 
 language model through a command-line or web interface, keep several separate conversations (sessions), and ground
 the answers of each session on its own set of documents (PDF files and Wikipedia pages). The model, its provider
 (Ollama, OpenAI-compatible servers, IBM WatsonX) and the chatbot's behaviour are chosen in a configuration file,
-without changing the code.
+without changing the code; each session can then choose its own model and behaviour.
 
-This document describes what Chatterpy does today, at migration step 1 (sessions and documents kept in a local
-database). It was first written from the Chatterpy 0.2.0 code and is kept in line with it; the planned evolution is
-in the [roadmap](../ROADMAP.md).
+This document describes what Chatterpy does today, during migration step 2 (sessions and documents kept in a local
+database, settings of each session). It was first written from the Chatterpy 0.2.0 code and is kept in line with it; the
+planned evolution is in the [roadmap](../ROADMAP.md).
 
 ## Contents
 
 | Document                      | What it contains                                                   |
 | ----------------------------- | ------------------------------------------------------------------ |
 | [Actors](actors.md)           | Who and what interacts with Chatterpy                              |
-| [Job stories](job-stories.md) | What each actor needs to do, with acceptance criteria (JS-001–026) |
+| [Job stories](job-stories.md) | What each actor needs to do, with acceptance criteria (JS-001–027) |
 | [Constraints](constraints.md) | Business constraints, non-functional requirements, out of scope    |
 
 ## Summary
@@ -27,10 +27,10 @@ in the [roadmap](../ROADMAP.md).
 | Item                 | Count                           |
 | -------------------- | ------------------------------- |
 | Actors               | 6 (2 human, 4 external systems) |
-| Job stories          | 26 (15 User, 11 Operator)       |
-| Acceptance criteria  | 94                              |
-| Business constraints | 9                               |
-| Known limitations    | 14                              |
+| Job stories          | 27 (16 User, 11 Operator)       |
+| Acceptance criteria  | 108                             |
+| Business constraints | 10                              |
+| Known limitations    | 15                              |
 
 ## Known Limitations
 
@@ -86,6 +86,10 @@ candidate for a fix or a roadmap item.
 14. **An interrupted ingestion blocks its document.** If the process is stopped while it ingests a document (killed,
     or a crash), the document stays "being ingested" and cannot be added again to that session (JS-009, JS-018,
     JS-024). Step 3 turns ingestion into background jobs, whose stale runs can be detected.
+15. **A change made from another window while an answer is being written is lost.** When the answer ends, its session is
+    saved as it was when the question was sent. If in the meantime another window (the CLI, or a browser tab) changed a
+    setting of that session or cleared its conversation, the change is undone, although that window confirmed it. Made
+    again after the answer, it stays (JS-003, JS-023, JS-027).
 
 ## Open Questions
 
@@ -93,17 +97,20 @@ _None at the moment._
 
 ## Change Log
 
-| Version | Date       | Change                                                                                                                                                                                                            |
-| ------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0.1     | 2026-12-05 | Initial requirements, reverse-engineered from Chatterpy 0.2.0                                                                                                                                                     |
-| 0.2     | 2026-12-11 | Known limitation 12: retrieval on every question                                                                                                                                                                  |
-| 0.3     | 2026-12-12 | Known limitation 1 fixed by migration step 0.6                                                                                                                                                                    |
-| 0.4     | 2026-12-12 | Known limitation 13: no policy knows the model's context limit                                                                                                                                                    |
-| 0.5     | 2026-12-12 | "Memory strategy" becomes "memory policy", as in the domain design                                                                                                                                                |
-| 0.6     | 2026-12-12 | Known limitations 4 and 10 fixed; JS-008: the last session can be deleted, and a new one is created                                                                                                               |
-| 0.7     | 2026-12-12 | JS-020: RAG is enabled by default                                                                                                                                                                                 |
-| 0.8     | 2026-12-12 | Known limitations 3 and 5 fixed, 2 eased and 6 half fixed by migration step 1; JS-018, JS-019                                                                                                                     |
-| 0.9     | 2027-01-01 | Aligned with the code after migration step 1: JS-023–025 added; JS-002, 004, 008–011, 013, 018, 020 and constraints 1, 4, 5, 7–9 updated; durability requirement; known limitation 14; two open questions settled |
-| 1.0     | 2027-01-01 | Known limitation 12 half fixed by the relevance threshold of migration step 2; JS-011 and JS-020: an unrelated question gets no context                                                                           |
-| 1.1     | 2027-01-01 | Open questions settled: session names follow the language of the conversation, the default becomes "New chat" (known limitation 7); the CLI adds documents too (lesson 14, #3)                                    |
-| 1.2     | 2027-01-01 | Known limitation 7 fixed: the default session name is "New chat" (JS-005); JS-026: documents added from the CLI with `/add`; JS-018, JS-020, JS-024, constraints 3 and 7 and the localisation requirement updated |
+| Version | Date       | Change                                                                                                                                                                                                                                                |
+| ------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.1     | 2026-12-05 | Initial requirements, reverse-engineered from Chatterpy 0.2.0                                                                                                                                                                                         |
+| 0.2     | 2026-12-11 | Known limitation 12: retrieval on every question                                                                                                                                                                                                      |
+| 0.3     | 2026-12-12 | Known limitation 1 fixed by migration step 0.6                                                                                                                                                                                                        |
+| 0.4     | 2026-12-12 | Known limitation 13: no policy knows the model's context limit                                                                                                                                                                                        |
+| 0.5     | 2026-12-12 | "Memory strategy" becomes "memory policy", as in the domain design                                                                                                                                                                                    |
+| 0.6     | 2026-12-12 | Known limitations 4 and 10 fixed; JS-008: the last session can be deleted, and a new one is created                                                                                                                                                   |
+| 0.7     | 2026-12-12 | JS-020: RAG is enabled by default                                                                                                                                                                                                                     |
+| 0.8     | 2026-12-12 | Known limitations 3 and 5 fixed, 2 eased and 6 half fixed by migration step 1; JS-018, JS-019                                                                                                                                                         |
+| 0.9     | 2027-01-01 | Aligned with the code after migration step 1: JS-023–025 added; JS-002, 004, 008–011, 013, 018, 020 and constraints 1, 4, 5, 7–9 updated; durability requirement; known limitation 14; two open questions settled                                     |
+| 1.0     | 2027-01-01 | Known limitation 12 half fixed by the relevance threshold of migration step 2; JS-011 and JS-020: an unrelated question gets no context                                                                                                               |
+| 1.1     | 2027-01-01 | Open questions settled: session names follow the language of the conversation, the default becomes "New chat" (known limitation 7); the CLI adds documents too (lesson 14, #3)                                                                        |
+| 1.2     | 2027-01-01 | Known limitation 7 fixed: the default session name is "New chat" (JS-005); JS-026: documents added from the CLI with `/add`; JS-018, JS-020, JS-024, constraints 3 and 7 and the localisation requirement updated                                     |
+| 1.3     | 2027-01-01 | JS-027: settings of each session, changed from the CLI; JS-011, JS-014, JS-015, JS-017, JS-020, constraints 5, 7 and 10 and the portability and isolation requirements updated; per-session settings no longer out of scope, except the memory policy |
+| 1.4     | 2027-01-02 | JS-027: every decoding parameter can be changed for a session, not only the temperature; JS-015: a wrong value, and a parameter the provider does not have; constraint 10 and out of scope updated                                                    |
+| 1.5     | 2027-01-02 | Known limitation 15: a change made from another window while an answer is being written is lost; JS-027: `/model <number>`, and a setting set to the value it already has is kept too                                                                 |

@@ -10,10 +10,11 @@ import pytest
 
 from chatterpy.conversation.domain.memory_policy import MemoryPolicy
 from chatterpy.conversation.domain.session import Session
+from tests.unit.fakes import SETTINGS
 
 
 def make_session() -> Session:
-    return Session(system_message="You are a helpful assistant.", memory_policy=MemoryPolicy())
+    return Session(settings=SETTINGS, memory_policy=MemoryPolicy())
 
 
 def test_new_session_has_default_name_and_uuid() -> None:
@@ -67,7 +68,7 @@ def test_only_the_first_message_names_the_session() -> None:
 
 
 def test_explicit_name_is_never_replaced() -> None:
-    session = Session(system_message="sys", memory_policy=MemoryPolicy(), name="My chat")
+    session = Session(settings=SETTINGS, memory_policy=MemoryPolicy(), name="My chat")
 
     session.name_from_first_message("A question")
 

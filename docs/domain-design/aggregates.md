@@ -7,7 +7,7 @@ One aggregate per context that keeps state: the Model Gateway has none.
 ## Session (Conversation context)
 
 - **Root:** `Session`
-- **Members:** `Conversation`, `Message`; `MemoryPolicy` as a value
+- **Members:** `Conversation`, `Message`; `SessionSettings`, with its `DecodingParameters`, and `MemoryPolicy` as values
 - **Invariants:**
   - _A session belongs to exactly one user._ Only its owner can read it, ask questions in it, rename, clear or delete
     it.
@@ -17,7 +17,10 @@ One aggregate per context that keeps state: the Model Gateway has none.
     question.
   - _Only questions and answers are stored._ Retrieved context and summaries are built for one prompt and discarded;
     `Conversation` refuses to store them.
-- **Commands:** CreateSession, RenameSession, DeleteSession, ClearConversation, AskQuestion.
+  - _A session's settings are its own._ They start as a copy of the defaults and change only for that session, from the
+    next question. Its answers and summaries are written by the model they name; if that model is no longer available, the
+    question is refused and nothing changes.
+- **Commands:** CreateSession, RenameSession, DeleteSession, ClearConversation, ChangeSettings, AskQuestion.
 - **References out:** `ownerId` (User) and `knowledgeSpaceId` (KnowledgeSpace), never the objects themselves.
 
 ## KnowledgeSpace (Knowledge context)

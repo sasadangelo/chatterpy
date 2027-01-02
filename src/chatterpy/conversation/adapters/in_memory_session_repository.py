@@ -14,6 +14,10 @@ class InMemorySessionRepositoryAdapter:
     def save(self, session: Session) -> None:
         self._sessions[session.id] = session
 
+    def save_settings(self, session: Session) -> None:
+        if session.id in self._sessions:
+            self._sessions[session.id] = session
+
     def get(self, session_id: str) -> Session | None:
         return self._sessions.get(session_id)
 
