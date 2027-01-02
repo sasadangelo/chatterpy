@@ -69,7 +69,7 @@ See this document to understand [how to configure ChatterPy and Datawaeve CLI](d
 
 `config.yaml` gives the defaults. In the text mode each session can have its own model (`/model`), decoding parameters
 (`/temperature`, `/max_tokens`, `/top_k`, `/top_p`, `/repeat_penalty`, `/context_size`), system message (`/system`) and use
-of its documents (`/rag on|off`); `/settings` shows them.
+of its documents (`/rag on|off`); `/settings` shows them. The GUI shows and changes the same settings in its sidebar.
 
 ## How to run the ChatterPy and DataWaeve CLI
 

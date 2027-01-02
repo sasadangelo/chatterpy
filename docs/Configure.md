@@ -65,10 +65,15 @@ to the value it already has, and then keep them all. In the CLI:
 `/model 2` chooses the second model of the list without showing it. A change applies from the next question, and only to
 that session. To go back to the parameters of the file, choose the same model again with `/model`.
 
+The GUI has the same settings in its sidebar, under "Settings": the menu of the models, the temperature, the switch of the
+documents, the system message and, under "More parameters", the other decoding parameters. "Parameters of config.yaml" goes
+back to the parameters of the file. The CLI and the GUI change the same sessions, so a change made in one is seen in the
+other.
+
 ### Decoding Parameters
 
 Configure the decoding parameters of the model. A session copies them and can change each one with the command of the same
-name:
+name, or in the GUI:
 
 ```
 protocol:
@@ -94,7 +99,7 @@ protocol:
 - A parameter left out has the provider's default.
 - A value out of range is an error: for the model of `protocol` ChatterPy does not start, for one of `models` the message
   appears when a session chooses it.
-- "Not used" means that the provider's chat API has no such parameter: it is not sent, and `/settings` says so.
+- "Not used" means that the provider's chat API has no such parameter: it is not sent, and `/settings` and the GUI say so.
 - The same number does not mean the same in every provider: no penalty is 1 for `repeat_penalty` in Ollama, but 0 for the
   `frequency_penalty` of OpenAI.
 - Parameters with other names, such as `seed`, are passed to the provider as they are, and cannot be changed in a session.
@@ -154,7 +159,7 @@ datawave_log:
 
 ## RAG Parameters
 
-These parameters configure the Retrieval-Augmented Generation (RAG) component, which is enabled by default: set `enabled: false` to chat without retrieval in every session, whatever the settings of each one. With `enabled: true`, `/rag off` in the CLI turns it off for one session: its documents stay, and more can be added, but its answers do not use them. ChatterPy currently supports Ollama embedding models (by default `embeddinggemma-2:570m`, 768 dimensions) and Qdrant in local mode as the vector store:
+These parameters configure the Retrieval-Augmented Generation (RAG) component, which is enabled by default: set `enabled: false` to chat without retrieval in every session, whatever the settings of each one. With `enabled: true`, `/rag off` in the CLI, or the switch in the GUI, turns it off for one session: its documents stay, and more can be added, but its answers do not use them. ChatterPy currently supports Ollama embedding models (by default `embeddinggemma-2:570m`, 768 dimensions) and Qdrant in local mode as the vector store:
 
 ````
 rag:

@@ -12,6 +12,7 @@ from chatterpy.bootstrap import ChatServices
 from chatterpy.conversation.domain.message import Message, Role
 from chatterpy.conversation.domain.session import Session
 from chatterpy.interfaces.streamlit.page import Page
+from chatterpy.interfaces.streamlit.settings_panel import CHOOSE_ANOTHER_MODEL, SettingsPanel
 from chatterpy.knowledge.domain.source import Source, SourceStatus
 from chatterpy.model_gateway.ports.chat_model_factory import ModelUnavailableError
 
@@ -56,7 +57,7 @@ class ChatBotPage(Page):
                         # Show cursor while streaming
                         message_placeholder.markdown(body=full_response + "▌")
                 except ModelUnavailableError as e:
-                    message_placeholder.error(body=f"{e} Choose another model for this session with /model in the CLI.")
+                    message_placeholder.error(body=f"{e} {CHOOSE_ANOTHER_MODEL}")
                     return
 
                 # Display final response without cursor
@@ -80,6 +81,8 @@ class ChatBotPage(Page):
 
         # Display the selected session
         current_session_id: str = self.__selected_session_id(services)
+        settings_panel = SettingsPanel(session_service, current_session_id, rag_available=retrieval.is_enabled())
+        settings_panel.apply_changes()
         sessions: list[Session] = session_service.list_sessions()
         current_session: Session = session_service.get_session(current_session_id)
         st.sidebar.markdown(body=f"**Current:** {current_session.name}")
@@ -111,6 +114,9 @@ class ChatBotPage(Page):
                 if st.button(label="🗑️", key=f"delete_{session_id}"):
                     session_service.delete_session(session_id)
                     st.rerun()
+
+        # Sidebar: settings of the current session
+        settings_panel.render()
 
         # Sidebar: Knowledge Base for the current session
         st.sidebar.markdown(body="---")

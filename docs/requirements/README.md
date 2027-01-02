@@ -28,9 +28,9 @@ planned evolution is in the [roadmap](../ROADMAP.md).
 | -------------------- | ------------------------------- |
 | Actors               | 6 (2 human, 4 external systems) |
 | Job stories          | 27 (16 User, 11 Operator)       |
-| Acceptance criteria  | 108                             |
+| Acceptance criteria  | 110                             |
 | Business constraints | 10                              |
-| Known limitations    | 15                              |
+| Known limitations    | 16                              |
 
 ## Known Limitations
 
@@ -90,6 +90,9 @@ candidate for a fix or a roadmap item.
     saved as it was when the question was sent. If in the meantime another window (the CLI, or a browser tab) changed a
     setting of that session or cleared its conversation, the change is undone, although that window confirmed it. Made
     again after the answer, it stays (JS-003, JS-023, JS-027).
+16. **Using the GUI while it writes an answer interrupts the answer.** Streamlit starts the page again at every click or
+    change, in the sidebar too: the answer stops, and neither it nor its question is kept in the history. A setting changed
+    this way is kept (JS-001, JS-027).
 
 ## Open Questions
 
@@ -114,3 +117,4 @@ _None at the moment._
 | 1.3     | 2027-01-01 | JS-027: settings of each session, changed from the CLI; JS-011, JS-014, JS-015, JS-017, JS-020, constraints 5, 7 and 10 and the portability and isolation requirements updated; per-session settings no longer out of scope, except the memory policy |
 | 1.4     | 2027-01-02 | JS-027: every decoding parameter can be changed for a session, not only the temperature; JS-015: a wrong value, and a parameter the provider does not have; constraint 10 and out of scope updated                                                    |
 | 1.5     | 2027-01-02 | Known limitation 15: a change made from another window while an answer is being written is lost; JS-027: `/model <number>`, and a setting set to the value it already has is kept too                                                                 |
+| 1.6     | 2027-01-02 | JS-027 in the GUI too: the settings of the current session in the sidebar; JS-013; no longer out of scope; known limitation 16: using the GUI while it writes an answer interrupts the answer                                                         |
