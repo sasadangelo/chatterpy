@@ -77,12 +77,14 @@ this section does not apply.
 3. Work on the branch prepared for you (`claude/...` today), never on `main`. Use the Vitruvius skills for design and
    build work, but take the answers to their interview questions from the issue and the documents, not from a person.
 4. Implement, with tests, and update the documents (see above). Run every check until all pass.
-5. Commit in small steps, with messages like those in `git log`, and push.
+5. Make **one commit** with the code, the tests and the documents together, with a message like those in `git log`,
+   and push. The first version of a pull request is always a single commit.
 6. Open a pull request with `gh pr create --base main`. The body has what changed, which documents changed, and
    **how the owner can try it by hand** (commands, what to expect). It ends with `Closes #<issue>`.
 
-**A comment or review with the trigger phrase:** do what it asks on that pull request or issue, run the checks, push,
-and answer in the same thread.
+**A comment or review with the trigger phrase:** do what it asks on that pull request or issue, run the checks, and
+add **one new commit** for the request, then push and answer in the same thread. Never amend, rebase or force-push
+commits already pushed: the owner reviews what changed since the last request, and `main` gets one squashed commit.
 
 **Releases:** one per lesson, one milestone per release, named `vX.Y.Z – Lesson N: <title>`. When the owner closes a
 milestone, prepare its release:
