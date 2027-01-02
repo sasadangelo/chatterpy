@@ -103,4 +103,5 @@ milestone, prepare its release:
 import-linter contracts unless the issue asks for it, touch `.env` or secrets, or add a dependency without saying why in
 the pull request. The owner merges, and releases at the end of each lesson.
 
-**Language:** write to the owner, in issues and pull request comments, in Italian.
+**Language:** everything on GitHub is in English: issues, pull requests, their descriptions, comments and reviews,
+like the code, the documents and the commit messages. The owner may write in Italian; answer in English.
