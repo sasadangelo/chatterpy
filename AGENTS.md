@@ -73,7 +73,9 @@ this section does not apply.
    ("@claude" today).
    If the issue is too large for one pull request that the owner can review in one sitting, propose on the issue a
    split into smaller issues, each with what to do and when it is done, and stop. The owner creates them, or answers
-   "@claude create them" and you create them in the same milestone.
+   "@claude create them" and you create them in the same milestone, as **sub-issues** of the issue you split
+   (`gh api -X POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<id of the sub-issue>`). Never
+   close the parent issue: it stays open until the release of its lesson, and shows the progress of its sub-issues.
 3. Work on the branch prepared for you (`claude/...` today), never on `main`. Use the Vitruvius skills for design and
    build work, but take the answers to their interview questions from the issue and the documents, not from a person.
 4. Implement, with tests, and update the documents (see above). Run every check until all pass.
@@ -89,14 +91,16 @@ commits already pushed: the owner reviews what changed since the last request, a
 **Releases:** one per lesson, one milestone per release, named `vX.Y.Z – Lesson N: <title>`. When the owner closes a
 milestone, prepare its release:
 
-1. If the milestone still has open issues, open an issue "Release vX.Y.Z is blocked" that lists them, and stop.
+1. If the milestone still has open issues other than the parent issue of the lesson, open an issue "Release vX.Y.Z
+   is blocked" that lists them, and stop.
 2. On a branch `claude/release-vX.Y.Z` from `main`: set `version` in `pyproject.toml`, run `uv lock`, and write
    `docs/releases/vX.Y.Z.md`. Its first line is `# <title of the milestone, without the version>`; then the notes, in
    the style of the earlier releases (`gh release view v0.5.0`): one sentence on what the version brings, then "Here
    what changed:" and one bullet per change a user notices, from the issues and pull requests of the milestone. End
    with what a user must do to upgrade (new settings, models to pull, data to migrate), if anything.
 3. In the migration plan, record the release of the step (the risks table and a change log row), as for v0.5.0.
-4. Run the checks and open a pull request titled `Release vX.Y.Z: <title>`, whose body is the notes. Merging it
+4. Run the checks and open a pull request titled `Release vX.Y.Z: <title>`, whose body is the notes and ends with
+   `Closes #<parent issue of the lesson>`. Merging it
    publishes the tag and the GitHub release (`.github/workflows/release.yml`); you never tag or release yourself.
 
 **Never:** push to `main`, merge, create tags or releases, change `.github/`, `AGENTS.md`, `CLAUDE.md` or the
